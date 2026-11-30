@@ -97,8 +97,8 @@
       <input type="file" id="file" accept="image/png,image/jpeg,image/webp">
     </label>
     <div class="row">
-      <div class="field"><label for="negocio">Negocio del cliente</label><input type="text" id="negocio" value="Café La Esquina" autocomplete="off"></div>
-      <div class="field"><label for="folio">Folio</label><input type="text" id="folio" value="JD-00123" autocomplete="off"></div>
+      <div class="field"><label for="negocio">Negocio del cliente</label><input type="text" id="negocio" list="listaNeg" placeholder="Elige un proyecto" autocomplete="off"><datalist id="listaNeg"></datalist></div>
+      <div class="field"><label for="folio">Folio</label><input type="text" id="folio" placeholder="JD-00000" autocomplete="off"></div>
     </div>
     <div class="field">
       <span class="cap">Color de marca</span>
@@ -108,23 +108,20 @@
         <button type="button" class="link" id="autoColor">Tomar del render</button>
       </div>
     </div>
-    <div class="field">
-      <label class="chk" for="marca"><input type="checkbox" id="marca" checked>
-        <span>Logo de Joart en la esquina</span></label>
-    </div>
     <div class="acts">
       <button type="button" class="btn" id="play">Vista previa</button>
       <button type="button" class="btn go" id="gen">Generar video</button>
       <button type="button" class="btn ok" id="save" hidden>Guardar video</button>
     </div>
+    <div class="field" id="aprobBox">
+      <span class="cap">Aprobación del cliente</span>
+      <div class="acts">
+        <button type="button" class="btn" id="mkLink" disabled>Crear link de aprobar</button>
+        <button type="button" class="btn" id="cpMsg" hidden>Copiar mensaje</button>
+      </div>
+    </div>
     <div class="bar" aria-hidden="true"><i id="prog"></i></div>
-    <p class="status" id="status" role="status">Listo. La vista previa muestra un render de ejemplo.</p>
-    <ul class="steps">
-      <li><b>0–1 s</b>El exhibidor aparece sin imprimir.</li>
-      <li><b>1–3 s</b>El diseño se imprime de arriba hacia abajo.</li>
-      <li><b>3–6 s</b>Giro suave para mostrarlo.</li>
-      <li><b>6–8 s</b>Cierre con negocio, folio y “Tu exhibidor, listo para aprobar”.</li>
-    </ul>
+    <p class="status" id="status" role="status"></p>
   </section>
 
   <aside class="hud stage" aria-label="Vista del video">
@@ -221,7 +218,7 @@ const LOGO=new Image();
 const logoListo=new Promise(r=>{LOGO.onload=()=>r(true);LOGO.onerror=()=>r(false);LOGO.src='logo-joart.png'});
 /* Marca de agua: solo el logo en la esquina superior derecha, fuera del exhibidor para que el diseño se aprecie limpio. */
 function marcaAgua(){
-  if(!$('marca').checked||!LOGO.complete||!LOGO.naturalWidth) return;
+  if(!LOGO.complete||!LOGO.naturalWidth) return;
   ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=0.92;
   ctx.drawImage(LOGO,W-70-150,70,150,150);
   ctx.restore();
@@ -395,7 +392,7 @@ function cargar(src,nombre){
   img.onerror=()=>setStatus('No pude abrir esa imagen. Usa un PNG o JPG.','err');img.src=src;
 }
 function leer(f){if(!f)return;if(!/^image\//.test(f.type)){setStatus('Ese archivo no es una imagen. Sube el render en PNG o JPG.','err');return}
-  const r=new FileReader();r.onload=()=>cargar(r.result,f.name);r.readAsDataURL(f)}
+  const r=new FileReader();r.onload=()=>{renderOriginal=r.result;revisarAprobar();cargar(r.result,f.name)};r.readAsDataURL(f)}
 $('file').onchange=e=>leer(e.target.files[0]);
 const dr=$('drop');
 ['dragenter','dragover'].forEach(t=>dr.addEventListener(t,e=>{e.preventDefault();dr.classList.add('over')}));
@@ -404,8 +401,50 @@ dr.addEventListener('drop',e=>leer(e.dataTransfer.files[0]));
 dr.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}});
 $('color').oninput=e=>{color=fromHex(e.target.value);$('colorHex').textContent=e.target.value.toUpperCase();if(!playing)cuadro(7.5)};
 $('autoColor').onclick=()=>{if(!ren)return;color=colorDe(ren);$('color').value=hex(color);$('colorHex').textContent=hex(color).toUpperCase();if(!playing)cuadro(7.5)};
-$('marca').onchange=()=>{if(!playing){mostrarLienzo();cuadro(7.5)}};
 ['negocio','folio'].forEach(id=>$(id).addEventListener('input',()=>{if(!playing){mostrarLienzo();cuadro(7.5)}}));
+
+/* ---------- proyectos en render (desplegable) y link de aprobar ---------- */
+const BACKEND_URL="https://script.google.com/macros/s/AKfycbyjQjgrf6uc9YZ6ggQf55qJ8H29BI-tbNYx2FZMZcbzM2p9kQMC8UYlK_K4e-9Az-B8mA/exec";
+let clave="";try{clave=localStorage.getItem("joart_sheet_key")||""}catch(e){}
+const norm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+async function post(accion,extra){
+  const r=await fetch(BACKEND_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({accion,password:clave},extra||{}))});
+  return await r.json();
+}
+let enRender=[];
+function llenarLista(proys){
+  enRender=(proys||[]).filter(p=>p.codigo&&/(hacer|corregir|en)\s+render/.test(norm(p.estatus)));
+  $('listaNeg').innerHTML=enRender.map(p=>`<option value="${String(p.cliente).replace(/"/g,'&quot;')}">${p.codigo} · ${p.estatus}</option>`).join('');
+}
+async function cargarProyectos(){
+  try{const c=JSON.parse(localStorage.getItem("jc_lista")||"null");if(c&&c.proyectos)llenarLista(c.proyectos)}catch(e){}
+  if(!clave){setStatus('Abre el panel e inicia sesión para elegir los proyectos en render.');return}
+  try{const r=await post("listarProyectos");if(r.ok)llenarLista(r.proyectos);else setStatus(r.error||'No pude leer los proyectos.','err')}catch(e){}
+}
+function folioDe(){const n=norm($('negocio').value),p=enRender.find(x=>norm(x.cliente)===n);return p?p.codigo:null}
+function revisarAprobar(){$('mkLink').disabled=!(renderOriginal&&/^JD-[A-Z0-9]{4,}$/i.test($('folio').value.trim()))}
+$('negocio').addEventListener('input',()=>{const f=folioDe();if(f){$('folio').value=f;if(!playing){mostrarLienzo();cuadro(7.5)}}revisarAprobar()});
+$('folio').addEventListener('input',revisarAprobar);
+let renderOriginal=null,aprobMsg="";
+function reducir(dataUrl,max=1600){return new Promise((ok,mal)=>{const i=new Image();i.onload=()=>{const s=Math.min(1,max/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');
+  c.width=Math.round(i.naturalWidth*s);c.height=Math.round(i.naturalHeight*s);c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/png'))};i.onerror=mal;i.src=dataUrl})}
+$('mkLink').onclick=async()=>{
+  const cod=$('folio').value.trim().toUpperCase();
+  if(!clave){setStatus('Abre el panel e inicia sesión primero.','err');return}
+  $('mkLink').disabled=true;setStatus('Subiendo el render y creando el link…');
+  try{
+    const img=await reducir(renderOriginal);
+    const r=await post("subirRender",{codigo:cod,imagen:{tipo:"image/png",contenido:img}});
+    if(!r.ok)throw new Error(r.error||"No se pudo crear el link");
+    aprobMsg=`Aquí está el render de tu exhibidor. Si te gusta, apruébalo desde aquí: ${r.aprobarUrl}\nIncluye hasta 3 correcciones sin costo.`;
+    $('cpMsg').hidden=false;$('mkLink').textContent='Crear link otra vez';
+    try{await navigator.clipboard.writeText(aprobMsg);setStatus('Link creado y mensaje copiado. Pégalo en WhatsApp junto al video y el PNG.','ok')}
+    catch(e){setStatus('Link creado. Toca "Copiar mensaje".','ok')}
+  }catch(e){setStatus(String(e.message||e),'err')}
+  $('mkLink').disabled=false;
+};
+$('cpMsg').onclick=async()=>{try{await navigator.clipboard.writeText(aprobMsg);setStatus('Mensaje copiado.','ok')}catch(e){setStatus('No pude copiar. Mantén presionado el texto: '+aprobMsg,'err')}};
+cargarProyectos();
 
 const fuentes=Promise.all([...['300 36px Poppins','500 44px Poppins','700 100px Poppins'].map(f=>document.fonts.load(f)),logoListo]).catch(()=>{});
 fuentes.then(()=>cargar(MUESTRA,'Render de ejemplo cargado'));

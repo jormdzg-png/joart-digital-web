@@ -137,6 +137,7 @@ function doPost(e) {
       case "usarHojas":
         return jsonOutput({ ok: false, error: "El conteo se cambia en la pestaña \"Láminas\" del Sheets." });
       case "enviarRender":      return enviarRender(body.codigo, body.linkRender);
+      case "subirRender":       return subirRender(body.codigo, body.imagen);
       case "fotosProduccion":   return jsonOutput(prodFotosPanel_(body.codigo, body.meta));
       case "fotoProduccion":    return jsonOutput(prodFotoUna_(body.codigo, body.idx, body.tam));
       case "produccionResumen": return jsonOutput(prodResumenPanel_());
@@ -1130,6 +1131,24 @@ function manejarWebhookClickUp(body) {
 }
 
 // ============ APROBACIÓN DE RENDER (público con token) ============
+
+/** Sube el PNG del render a Drive (visible con el link) y crea el link de aprobación para el cliente. */
+function subirRender(codigo, imagen) {
+  try {
+    codigo = String(codigo || "").trim().toUpperCase();
+    if (!leerSeguimiento(codigo)) return jsonOutput({ ok: false, error: "No encontramos un pedido con ese código" });
+    if (!imagen || !/^data:image\/(png|jpeg|webp);base64,/.test(String(imagen.contenido || ""))) return jsonOutput({ ok: false, error: "La imagen del render no es válida" });
+    const folders = DriveApp.getFoldersByName(DRIVE_FOLDER_NAME);
+    const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(DRIVE_FOLDER_NAME);
+    const tipo = imagen.contenido.substring(5, imagen.contenido.indexOf(";"));
+    const blob = Utilities.newBlob(Utilities.base64Decode(imagen.contenido.split(",")[1]), tipo, "Render " + codigo + " " + new Date().getTime());
+    const file = folder.createFile(blob);
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    return enviarRender(codigo, "https://drive.google.com/thumbnail?id=" + file.getId() + "&sz=w1600");
+  } catch (err) {
+    return jsonOutput({ ok: false, error: String(err) });
+  }
+}
 
 function enviarRender(codigo, linkRender) {
   try {
