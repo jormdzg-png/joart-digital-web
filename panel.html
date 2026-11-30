@@ -696,7 +696,7 @@ function mostrarRegistrado(res, order){
   $("formNuevo").hidden = true; $("dock").hidden = true; $("doneBox").hidden = false; window.scrollTo(0, 0);
   const el = $("doneCode"); el.textContent = ""; [...cod].forEach((c, i) => setTimeout(() => { el.textContent += c; }, 70 * i));
   $("doneWarn").textContent = (res.clickup && res.clickup.ok === false) ? "⚠ Se guardó en Sheets, pero NO se creó la tarjeta de ClickUp: " + (res.clickup.motivo || "error") : "";
-  $("waDone").href = waUrl(order.contacto, `Hola ${order.cliente} 👋 Recibimos tu logo y tu pedido quedó registrado con el código *${cod}*. Ya estamos preparando tu render 3D, sin costo. Aquí sigues tu pedido en vivo, sin teclear nada:\n${PORTAL_URL}?codigo=${cod}`);
+  $("waDone").href = waUrl(order.contacto, `Hola ${order.cliente}. Recibimos tu logo y tu pedido ya tiene folio: *${cod}*. Ya estamos armando tu render 3D, sin costo. Síguelo en vivo, sin teclear nada:\n${PORTAL_URL}?codigo=${cod}`);
 }
 $("regBtn").addEventListener("click", registrar);
 $("againBtn").addEventListener("click", () => {
@@ -844,7 +844,7 @@ function pintarFicha(){
       ${lista || `<div class="hint">Sin productos registrados.</div>`}
       <div class="hint" id="fichaNotas" style="margin-top:8px"${ped.notas ? "" : " hidden"}>📝 ${esc(ped.notas)}</div>
       <button type="button" class="btn go" id="armarCot">${cot ? "Cotización abierta ↓" : "📄 Generar cotización"}</button>
-      <a class="btn" target="_blank" rel="noopener" href="${esc(waUrl(ped.contacto, `Hola ${ped.cliente} 👋 Aquí puedes ver el estatus de tu pedido en vivo: ${PORTAL_URL}?codigo=${ped.codigo}`))}">🔗 Mandar enlace de seguimiento</a>
+      <a class="btn" target="_blank" rel="noopener" href="${esc(waUrl(ped.contacto, `Hola ${ped.cliente}. Aquí puedes ver en qué va tu pedido, en vivo: ${PORTAL_URL}?codigo=${ped.codigo}`))}">🔗 Mandar enlace de seguimiento</a>
       <button type="button" class="btn" id="cartaPdf">💌 Carta de agradecimiento (para el empaque)</button>
       <button type="button" class="btn" id="verProd">📦 Ver producción (fotos y datos de Daniela)</button>
       <div id="prodBox"></div>
@@ -1181,13 +1181,13 @@ function waUrl(tel, texto){
 }
 const GRAMAJE = { "4 mm": "700 g/m²", "5 mm": "1000 g/m²", "6 mm": "1300 g/m²" };
 const matDet = (g) => g ? " de " + g + (GRAMAJE[g] ? ", " + GRAMAJE[g] : "") : "";
-const lineaEnvio = (d) => d.envio ? `Envío: ${fmt(d.envio)}\n` : (d.envioGratis ? "Envío nacional: gratis 🚚\n" : "");
+const lineaEnvio = (d) => d.envio ? `Envío: ${fmt(d.envio)}\n` : (d.envioGratis ? "Envío nacional: gratis\n" : "");
 const lineaPromo = (d) => { const p = d.promo; if(!p) return "";
   const lim = `Aprueba tu render y paga el anticipo antes del ${p.limite}.`;
-  if(p.opcion === "15") return `🏷️ Días de Descuento ${p.pct}%: −${fmt(p.descuento)} (precio de lista ${fmt(p.totalLista)}). ${lim}\n`;
-  if(p.opcion === "msi") return `🏷️ Días de Descuento: pagas tu total a ${p.meses} meses sin intereses. ${lim}\n`;
+  if(p.opcion === "15") return `Días de Descuento ${p.pct}%: −${fmt(p.descuento)} (precio de lista ${fmt(p.totalLista)}). ${lim}\n`;
+  if(p.opcion === "msi") return `Días de Descuento: pagas tu total a ${p.meses} meses sin intereses. ${lim}\n`;
   return ""; };
-const mensajeCot = (d) => `Hola ${d.cliente} 👋 Te comparto la cotización de tu pedido *${d.folio}*; el detalle, las condiciones y los datos de pago van en el PDF.\n\n${lineaEnvio(d)}${lineaPromo(d)}Total: ${fmt(d.total)} MXN (IVA incluido) · Anticipo (${Math.round(d.pctAnticipo * 100)}%): ${fmt(d.anticipo)}\n${otrasMsg(d)}Vigencia: hasta el ${d.vigencia}\n\nSigue tu pedido en vivo: ${PORTAL_URL}?codigo=${d.folio}`;
+const mensajeCot = (d) => `Hola ${d.cliente}. Aquí está tu cotización *${d.folio}*: el detalle, las condiciones y los datos de pago van en el PDF.\n\n${lineaEnvio(d)}${lineaPromo(d)}Total: ${fmt(d.total)} MXN (IVA incluido) · Anticipo (${Math.round(d.pctAnticipo * 100)}%): ${fmt(d.anticipo)}\n${otrasMsg(d)}Vigente hasta el ${d.vigencia}\n\nSigue tu exhibidor en vivo con tu folio: ${PORTAL_URL}?codigo=${d.folio}`;
 async function compartirPDF(d, texto, tel){
   if(!window.jspdf){ alert("No cargó la librería de PDF. Recarga la página."); return; }
   if(!cuentaListaParaPDF(d)) return;
@@ -1386,38 +1386,52 @@ $("fZona").addEventListener("input", () => { $("fZona").dataset.auto = "0"; });
 pintarItems(); actualizarDock();
 
 // ===================== COTIZACIÓN EN PDF =====================
+// Estrella de cómic para el PDF (jsPDF no trae formas: se arma con segmentos).
+function pdfEstrella(doc, cx, cy, r, fill, draw){
+  const pts = [];
+  for(let i = 0; i < 32; i++){ const ang = Math.PI * 2 * i / 32 - Math.PI / 2, rr = i % 2 === 0 ? r : r * 0.72; pts.push([cx + rr * Math.cos(ang), cy + rr * Math.sin(ang)]); }
+  const rel = []; for(let i = 1; i < pts.length; i++) rel.push([pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]]);
+  doc.setFillColor(...fill); doc.setDrawColor(...draw); doc.setLineWidth(0.8);
+  doc.lines(rel, pts[0][0], pts[0][1], [1, 1], "FD", true);
+}
 // Carta de agradecimiento: media carta, va impresa dentro del empaque y se firma a mano.
 function construirCartaPDF(jsPDF, d, logoDataUrl){
   const doc = new jsPDF({ unit: "mm", format: [139.7, 215.9] });
   const W = 139.7, H = 215.9, M = 16, ancho = W - 2 * M;
-  const NAVY = [61, 64, 91], TERRA = [224, 122, 95], MUTED = [110, 108, 99], LINE = [227, 223, 203];
-  doc.setFillColor(...TERRA); doc.rect(0, 0, W, 4.5, "F");
-  doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.rect(6, 10, W - 12, H - 16);
-  let y = 22;
-  if(logoDataUrl){ try{ doc.addImage(logoDataUrl, "PNG", M, y - 6, 9, 9); }catch(e){} }
-  doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(...MUTED);
-  doc.text("JOART DIGITAL", M + 11, y); doc.text("Pedido " + d.folio, W - M, y, { align: "right" });
-  y += 20;
-  doc.setFont("times", "italic"); doc.setFontSize(15); doc.setTextColor(...TERRA); doc.text("Gracias,", M, y);
-  y += 10;
+  const NAVY = [61, 64, 91], TERRA = [224, 122, 95], SAND = [242, 204, 143], INK = [30, 32, 51], MUTED = [85, 87, 111];
+  doc.setFillColor(...INK); doc.rect(11, 17, W - 18, H - 30, "F");               // sombra
+  doc.setFillColor(255, 255, 255); doc.setDrawColor(...INK); doc.setLineWidth(1); doc.rect(8, 14, W - 18, H - 30, "FD");
+  doc.setFillColor(...TERRA); doc.rect(8, 14, W - 18, 9, "F"); doc.setLineWidth(1); doc.rect(8, 14, W - 18, 9);
+  let y = 36;
+  if(logoDataUrl){ try{ doc.addImage(logoDataUrl, "PNG", M, y - 6, 10, 10); }catch(e){} }
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...INK);
+  doc.text("JOART DIGITAL", M + 13, y - 1);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text("Pedido " + d.folio, M + 13, y + 3);
+  pdfEstrella(doc, W - 36, 40, 17, SAND, INK);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(...INK); doc.text("¡GRACIAS!", W - 36, 41.5, { align: "center", angle: 10 });
+  y += 26;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(...TERRA); doc.text("TU EXHIBIDOR YA ESTÁ AQUÍ", M, y);
+  y += 11;
   let tam = 22; doc.setFont("helvetica", "bold");
-  while(tam > 13){ doc.setFontSize(tam); if(doc.getTextWidth(d.cliente) <= ancho) break; tam--; }
-  doc.setTextColor(...NAVY);
-  const nombre = doc.splitTextToSize(d.cliente, ancho); doc.text(nombre, M, y); y += (nombre.length - 1) * tam * 0.42;
-  y += 9; doc.setDrawColor(...TERRA); doc.setLineWidth(0.8); doc.line(M, y, M + 14, y); y += 10;
+  while(tam > 13){ doc.setFontSize(tam); if(doc.getTextWidth(d.cliente.toUpperCase()) <= ancho) break; tam--; }
+  doc.setTextColor(...INK);
+  const nombre = doc.splitTextToSize(d.cliente.toUpperCase(), ancho); doc.text(nombre, M, y); y += (nombre.length - 1) * tam * 0.42;
+  y += 6; doc.setFillColor(...SAND); doc.rect(M, y, 26, 2.2, "F"); doc.setDrawColor(...INK); doc.setLineWidth(0.5); doc.rect(M, y, 26, 2.2); y += 11;
   const parrafos = [
-    "Tu exhibidor empezó como un render en pantalla y hoy ya está listo para tu punto de venta. Lo diseñamos, imprimimos, cortamos y revisamos pieza por pieza para que tus productos se vean como se merecen.",
-    "En la caja va un regalo: un mini exhibidor con tu logo, para tu escritorio o tu mostrador, y un sticker de vinil con tu marca.",
-    "Si algo no llegó como esperabas, escríbenos dentro de las primeras 48 horas con tu folio " + d.folio + " y unas fotos, y lo resolvemos.",
-    "Cuando quieras más piezas o una nueva campaña, aquí estamos."
+    "Empezó como una idea y un logo. Hoy ya está listo para tu punto de venta.",
+    "Lo diseñamos, lo imprimimos directo en Coroplast, lo cortamos y lo revisamos pieza por pieza, de buena gana: es tu diseño.",
+    "En la caja va un regalo: un mini exhibidor con tu logo para tu escritorio o tu mostrador, y un sticker de vinil con tu marca.",
+    "Si algo no llegó como esperabas, escríbenos dentro de las primeras 48 horas con tu folio " + d.folio + " y unas fotos. Lo resolvemos.",
+    "Cuando quieras más piezas o una campaña nueva, ya sabes dónde estamos."
   ];
-  doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...NAVY);
-  parrafos.forEach(t => { const l = doc.splitTextToSize(t, ancho); doc.text(l, M, y, { lineHeightFactor: 1.5 }); y += l.length * 10.5 * 0.3528 * 1.5 + 3.5; });
-  const yf = H - 46;
-  doc.setDrawColor(...LINE); doc.setLineWidth(0.4); doc.line(M, yf, M + 55, yf);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(...NAVY); doc.text("Jorge Gama", M, yf + 5.5);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...NAVY);
+  parrafos.forEach(t => { const l = doc.splitTextToSize(t, ancho); doc.text(l, M, y, { lineHeightFactor: 1.45 }); y += l.length * 10 * 0.3528 * 1.45 + 3; });
+  const yf = H - 47;
+  doc.setDrawColor(...INK); doc.setLineWidth(0.5); doc.line(M, yf, M + 55, yf);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(...INK); doc.text("Jorge Gama", M, yf + 5.5);
   doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.text("Joart Digital - Exhibidores para punto de venta", M, yf + 10);
-  doc.setFontSize(7.5); doc.text("joartdigital.com.mx", W / 2, H - 11, { align: "center" });
+  doc.setFillColor(...TERRA); doc.rect(8, H - 25, W - 18, 9, "F"); doc.setDrawColor(...INK); doc.setLineWidth(1); doc.rect(8, H - 25, W - 18, 9);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(...INK); doc.text("joartdigital.com.mx", W / 2 - 5, H - 19.2, { align: "center" });
   return doc;
 }
 function construirCotizacionPDF(jsPDF, d, logoDataUrl){
@@ -1434,15 +1448,14 @@ function construirCotizacionPDF(jsPDF, d, logoDataUrl){
   };
 
   // --- Encabezado ---
-  if(logoDataUrl){ try{ doc.addImage(logoDataUrl, "PNG", M, y, 18, 18); }catch(e){} }
-  texto("Joart Digital", M + 22, y + 8, { bold: true, size: 17 });
-  texto("Exhibidores POP en Coroplast", M + 22, y + 13.5, { size: 9, color: MUTED });
-  texto("COTIZACIÓN", R, y + 6, { bold: true, size: 15, align: "right", color: TERRA });
-  texto("Folio: " + d.folio, R, y + 12, { size: 9.5, align: "right" });
-  texto("Fecha: " + d.fecha, R, y + 17, { size: 9.5, align: "right", color: MUTED });
-  y += 25;
-  doc.setDrawColor(...NAVY); doc.setLineWidth(0.6); doc.line(M, y, R, y);
-  y += 8;
+  const INK = [30, 32, 51], SAND = [242, 204, 143], SAGE_PDF = [129, 178, 154];
+  doc.setFillColor(...NAVY); doc.rect(0, 0, W, 38, "F"); doc.setFillColor(...INK); doc.rect(0, 38, W, 1.4, "F");
+  if(logoDataUrl){ try{ doc.addImage(logoDataUrl, "PNG", M, 10, 18, 18); }catch(e){} }
+  texto("JOART DIGITAL", M + 22, 18, { bold: true, size: 17, color: CREAM });
+  texto("Exhibidores POP en Coroplast", M + 22, 24, { size: 9, color: SAND });
+  texto("COTIZACIÓN", R, 18, { bold: true, size: 20, align: "right", color: SAND });
+  texto("Folio " + d.folio + "  ·  " + d.fecha, R, 25, { size: 9.5, align: "right", color: CREAM });
+  y = 49;
 
   // --- Cliente y vigencia ---
   texto("Cliente", M, y, { size: 8.5, color: MUTED, bold: true });
@@ -1503,9 +1516,11 @@ function construirCotizacionPDF(jsPDF, d, logoDataUrl){
     if(d.envio){ texto("Envío", xL, y, { size: 10 }); texto(money(d.envio), R, y, { size: 10, align: "right" }); y += 5.5; }
     y += 1.5;
   }
-  texto("Total", xL, y, { bold: true, size: 12 });
-  texto(money(d.total), R, y, { bold: true, size: 13, align: "right", color: TERRA });
-  y += 6;
+  doc.setFillColor(...INK); doc.rect(xL - 3 + 1.2, y - 6.2 + 1.2, R - xL + 6, 10, "F");
+  doc.setFillColor(...SAND); doc.setDrawColor(...INK); doc.setLineWidth(0.6); doc.rect(xL - 3, y - 6.2, R - xL + 6, 10, "FD");
+  texto("TOTAL", xL, y, { bold: true, size: 12, color: INK });
+  texto(money(d.total), R - 1, y, { bold: true, size: 13, align: "right", color: INK });
+  y += 9;
   texto("IVA incluido", xL, y, { size: 8.5, color: MUTED });
   if(d.envioGratis){ y += 6; texto("Envío nacional", xL, y, { size: 10 }); texto("GRATIS", R, y, { size: 10, bold: true, align: "right", color: [58, 125, 90] }); }
   y += 7;
@@ -1553,13 +1568,13 @@ function construirCotizacionPDF(jsPDF, d, logoDataUrl){
   // --- Datos de pago ---
   const c = d.cuenta || {};
   nuevaPagina(40);
-  doc.setFillColor(...CREAM); doc.rect(M, y - 5, R - M, c.clabe ? 39 : 18, "F");
-  texto("Datos para tu transferencia" + (d.requiereFactura ? " (con factura)" : ""), M + 4, y + 1, { bold: true, size: 10 });
+  doc.setFillColor(...SAGE_PDF); doc.rect(M + 1.2, y - 5 + 1.2, R - M, c.clabe ? 39 : 18, "F"); doc.setFillColor(255, 255, 255); doc.setDrawColor(...INK); doc.setLineWidth(0.6); doc.rect(M, y - 5, R - M, c.clabe ? 39 : 18, "FD");
+  texto("PARA PAGAR TU ANTICIPO" + (d.requiereFactura ? " (con factura)" : ""), M + 4, y + 1, { bold: true, size: 10, color: INK });
   if(c.clabe){
     texto("Banco: " + c.banco, M + 4, y + 8, { size: 10 });
     texto("Titular: " + c.titular, M + 4, y + 14, { size: 10 });
     texto("CLABE: " + c.clabe + (c.cuenta ? "     Cuenta: " + c.cuenta : ""), M + 4, y + 20, { size: 10, bold: true });
-    texto("Monto del anticipo: " + money(d.anticipo), M + 4, y + 26, { size: 10, bold: true, color: TERRA });
+    texto("Monto del anticipo: " + money(d.anticipo), M + 4, y + 26, { size: 10, bold: true, color: [196, 96, 63] });
     texto("Concepto / referencia: " + d.folio + ". Envía tu comprobante por WhatsApp.", M + 4, y + 31.5, { size: 8.5, color: MUTED });
     y += 44;
   }else{
@@ -1568,6 +1583,12 @@ function construirCotizacionPDF(jsPDF, d, logoDataUrl){
   }
 
   }
+  // --- Seguimiento en vivo ---
+  nuevaPagina(16);
+  texto("SIGUE TU EXHIBIDOR EN VIVO", M, y, { bold: true, size: 10, color: INK });
+  texto(PORTAL_URL + "?codigo=" + d.folio, M, y + 5.5, { size: 9, color: [196, 96, 63], bold: true });
+  texto("Sin cuenta ni formularios: tu folio es tu llave.", M, y + 10.5, { size: 8.5, color: MUTED });
+  y += 18;
   // --- Términos y condiciones ---
   const gratisEnv = d.envioGratis != null ? d.envioGratis : (d.total - (d.envio || 0)) >= 1000;
   const envio = gratisEnv ? "Envío nacional gratis a todo el país, o recolección en sucursal (lunes a viernes, 10:00 a 19:00 h)." : "Envío gratis en compras desde $1,000 MXN; también puedes recolectar en sucursal (lunes a viernes, 10:00 a 19:00 h).";
@@ -1602,12 +1623,14 @@ function construirCotizacionPDF(jsPDF, d, logoDataUrl){
   y += acep.length * 4 + 6;
 
   // --- Pie ---
-  texto("¡Gracias por tu preferencia!", M, y, { bold: true, size: 10, color: TERRA });
-  texto(CONFIG.web + "  ·  WhatsApp " + CONFIG.whatsapp, R, y, { size: 9, color: MUTED, align: "right" });
+  texto("Gracias por confiarnos tu marca.", M, y, { bold: true, size: 11, color: [196, 96, 63] });
 
   // Numeración de páginas
   const n = doc.getNumberOfPages();
-  for(let p = 1; p <= n; p++){ doc.setPage(p); texto(d.folio + "  ·  Página " + p + " de " + n, W / 2, 291, { size: 7.5, color: MUTED, align: "center" }); }
+  for(let p = 1; p <= n; p++){ doc.setPage(p);
+    doc.setFillColor(...TERRA); doc.rect(0, 285, W, 12, "F"); doc.setFillColor(...INK); doc.rect(0, 285, W, 1, "F");
+    texto(d.folio + "  ·  Página " + p + " de " + n, M, 292.5, { size: 8, bold: true, color: INK });
+    texto(CONFIG.web + "  ·  WhatsApp " + CONFIG.whatsapp, R, 292.5, { size: 8.5, bold: true, color: INK, align: "right" }); }
   return doc;
 }
 </script>
