@@ -138,6 +138,7 @@ function doPost(e) {
         return jsonOutput({ ok: false, error: "El conteo se cambia en la pestaña \"Láminas\" del Sheets." });
       case "enviarRender":      return enviarRender(body.codigo, body.linkRender);
       case "subirRender":       return subirRender(body.codigo, body.imagen);
+      case "linkAprobar":       return linkAprobar(body.codigo);
       case "fotosProduccion":   return jsonOutput(prodFotosPanel_(body.codigo, body.meta));
       case "fotoProduccion":    return jsonOutput(prodFotoUna_(body.codigo, body.idx, body.tam));
       case "produccionResumen": return jsonOutput(prodResumenPanel_());
@@ -1202,6 +1203,22 @@ function manejarWebhookClickUp(body) {
 }
 
 // ============ APROBACIÓN DE RENDER (público con token) ============
+
+/** Devuelve el link de aprobar render de un pedido que ya tiene render enviado (para volver a copiarlo desde la ficha). */
+function linkAprobar(codigo) {
+  try {
+    codigo = String(codigo || "").trim().toUpperCase();
+    const datos = leerSeguimiento(codigo);
+    if (!datos) return jsonOutput({ ok: false, error: "No encontramos un pedido con ese código." });
+    const r = datos.render;
+    if (!r || !r.token || !r.url) return jsonOutput({ ok: false, error: "Todavía no hay un render enviado para este pedido." });
+    const aprobarUrl = URL_BASE_WEB + "aprobar-render.html?c=" + encodeURIComponent(codigo) + "&t=" + r.token;
+    const mensaje = "Aquí está el render de tu exhibidor. Si te gusta, apruébalo desde aquí: " + aprobarUrl + "\nIncluye hasta " + MAX_CORRECCIONES + " correcciones sin costo.";
+    return jsonOutput({ ok: true, aprobarUrl: aprobarUrl, mensaje: mensaje, version: r.version || 1, aprobado: !!r.aprobado });
+  } catch (err) {
+    return jsonOutput({ ok: false, error: String(err) });
+  }
+}
 
 /** Sube el PNG del render a Drive (visible con el link) y crea el link de aprobación para el cliente. */
 function subirRender(codigo, imagen) {

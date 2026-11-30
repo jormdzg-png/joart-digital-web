@@ -848,6 +848,8 @@ function pintarFicha(){
       <div class="hint" id="fichaNotas" style="margin-top:8px"${ped.notas ? "" : " hidden"}>📝 ${esc(ped.notas)}</div>
       <button type="button" class="btn go" id="armarCot">${cot ? "Cotización abierta ↓" : "📄 Generar cotización"}</button>
       <a class="btn" target="_blank" rel="noopener" href="${esc(waUrl(ped.contacto, `Hola ${ped.cliente}. Aquí puedes ver en qué va tu pedido, en vivo: ${PORTAL_URL}?codigo=${ped.codigo}`))}">🔗 Mandar enlace de seguimiento</a>
+      <button type="button" class="btn" id="linkAprob">✅ Link de aprobar render</button>
+      <div id="aprobBox"></div>
       <button type="button" class="btn" id="cartaPdf">💌 Carta de agradecimiento (para el empaque)</button>
       <button type="button" class="btn" id="verProd">📦 Ver producción (fotos y datos de Daniela)</button>
       <div id="prodBox"></div>
@@ -859,6 +861,7 @@ $("fichaVista").addEventListener("click", (e) => {
   if(e.target.id === "volver"){ abrirTok++; vt(() => { $("fichaVista").hidden = true; $("listaVista").hidden = false; ped = null; cot = null; window.scrollTo(0, 0); }); marcarSel(""); return; }
   if(e.target.id === "armarCot"){ armarCot(); }
   if(e.target.id === "verProd"){ verProduccion(e.target); }
+  if(e.target.id === "linkAprob"){ linkAprobar(e.target); }
   if(e.target.id === "cartaPdf"){
     if(!window.jspdf){ alert("No cargó la librería de PDF. Recarga la página."); return; }
     const nom = `Carta-${String(ped.cliente || "cliente").replace(/[^\wÀ-ſ]+/g, "-").replace(/^-|-$/g, "")}-${ped.codigo}.pdf`;
@@ -866,6 +869,20 @@ $("fichaVista").addEventListener("click", (e) => {
   }
 });
 
+async function linkAprobar(btn){
+  const box = $("aprobBox"), cod = ped && ped.codigo; if(!cod) return;
+  btn.disabled = true; const txt = btn.textContent; btn.textContent = "Buscando…";
+  try{
+    const r = await post("linkAprobar", { codigo: cod });
+    if(!ped || ped.codigo !== cod) return;
+    if(!r.ok){ box.innerHTML = `<div class="box err">${esc(r.error || "No se pudo leer.")} Se crea en Más → Video del render y link de aprobar.</div>`; return; }
+    let copiado = false; try{ await navigator.clipboard.writeText(r.mensaje); copiado = true; }catch(_){}
+    box.innerHTML = `<div class="box"><div class="hint">${copiado ? "Mensaje copiado. Pégalo en WhatsApp." : "Copia el mensaje:"}${r.aprobado ? " El cliente ya aprobó este render." : ""} · versión ${esc(String(r.version))}</div>
+      <textarea readonly rows="3" style="width:100%;margin-top:6px">${esc(r.mensaje)}</textarea>
+      <a class="btn" target="_blank" rel="noopener" href="${esc(r.aprobarUrl)}">👁 Abrir la página de aprobar render</a></div>`;
+  }catch(e){ console.error(e); box.innerHTML = `<div class="box err">No se pudo conectar.</div>`; }
+  finally{ btn.disabled = false; btn.textContent = txt; }
+}
 function pintarProdDetalle(box, r){ prodPintarDatos(box, r.codigo, r); }
 async function verProduccion(btn){
   const box = $("prodBox"), cod = ped && ped.codigo; if(!cod) return;
