@@ -962,6 +962,59 @@ function listarProyectos() {
   }
 }
 
+// ============ SHEETS → CLICKUP: CAMBIO DE ESTATUS ============
+/** Nombre del estatus de ClickUp cuyo texto (sin el "4. " del inicio) coincide con lo escrito en Sheets. */
+function estatusClickUpPorNombre(texto) {
+  const buscado = normTxt(texto);
+  if (!buscado) return null;
+  estatusClickUpPorPatron(/./);   // asegura la lista en caché
+  const nombres = JSON.parse(CacheService.getScriptCache().get("ESTATUS_CLICKUP") || "[]");
+  for (let i = 0; i < nombres.length; i++) if (normTxt(String(nombres[i]).replace(/^\d+\.\s*/, "")) === buscado) return nombres[i];
+  return null;
+}
+
+/**
+ * Activador instalable (ver instalarSincronizacionEstatus): cuando cambias la columna Estatus en Sheets,
+ * la tarjeta de ClickUp cambia al mismo estatus. El sentido contrario ya lo hace el webhook.
+ * Se omiten sin ruido las filas sin tarjeta (pedidos viejos). Si el estatus no existe en ClickUp, avisa con un mensaje.
+ */
+function onEditEstatus(e) {
+  try {
+    if (!e || !e.range || !cfg("CLICKUP_API_TOKEN")) return;
+    const rango = e.range, sheet = rango.getSheet();
+    if (sheet.getName() !== SHEET_NAME) return;
+    const col = COL.ESTATUS + 1;
+    if (rango.getColumn() > col || rango.getLastColumn() < col) return;
+    const f1 = Math.max(rango.getRow(), 2), f2 = rango.getLastRow();
+    if (f2 < f1 || f2 - f1 > 40) return;
+    const faltan = [];
+    for (let f = f1; f <= f2; f++) {
+      const valor = String(sheet.getRange(f, col).getDisplayValue() || "").trim();
+      const codigo = codigoDeNota(sheet.getRange(f, 1).getNote());
+      const datos = codigo ? leerSeguimiento(codigo) : null;
+      if (!valor || !datos || !datos.taskId) continue;
+      const destino = estatusClickUpPorNombre(valor);
+      if (!destino) { faltan.push(valor); continue; }
+      const tarea = obtenerTareaClickUp(datos.taskId);
+      if (tarea && tarea.status && tarea.status.status === destino) continue;
+      UrlFetchApp.fetch("https://api.clickup.com/api/v2/task/" + datos.taskId, {
+        method: "put", contentType: "application/json", headers: { Authorization: cfg("CLICKUP_API_TOKEN") },
+        payload: JSON.stringify({ status: destino }), muteHttpExceptions: true,
+      });
+    }
+    if (faltan.length) SpreadsheetApp.getActive().toast('ClickUp no tiene el estatus "' + faltan[0] + '". Revisa cómo está escrito.', "Estatus", 8);
+  } catch (err) {
+    Logger.log("ERROR onEditEstatus: " + String(err));
+  }
+}
+
+/** Ejecutar UNA vez desde Apps Script (elige esta función y ▶ Ejecutar; acepta los permisos). */
+function instalarSincronizacionEstatus() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === "onEditEstatus").forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("onEditEstatus").forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
+  Logger.log("Listo: al cambiar el Estatus en Sheets, ClickUp se actualiza solo.");
+}
+
 // ============ LÁMINAS: AL EDITAR ============
 const DIAS_ES = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 
