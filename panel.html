@@ -372,6 +372,7 @@
         </div>
         <div class="field"><label for="fZona">Estado / ciudad</label><input id="fZona" type="text" list="listaZonas" placeholder="Opcional" autocomplete="off"></div>
         <datalist id="listaZonas"></datalist>
+        <div class="field"><label for="fAsignado">Asignar en ClickUp</label><select id="fAsignado"><option value="sergio">Sergio</option><option value="jorge">Jorge</option><option value="">Sin asignar</option></select></div>
       </div>
 
       <div class="hud">
@@ -477,6 +478,7 @@ const fileToB64 = (f) => new Promise((ok, no) => { const r = new FileReader(); r
 
 // ===================== ACCESO =====================
 let passwordActual = "";
+try{ const _a = localStorage.getItem("joart_asignado"); if(_a !== null && document.getElementById("fAsignado")) document.getElementById("fAsignado").value = _a; }catch(e){}
 const PORTAL_URL = "https://jormdzg-png.github.io/joart-digital-web/mi-pedido.html";
 async function post(accion, extra){
   const r = await fetch(BACKEND_URL, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ accion, password: passwordActual }, extra || {})) });
@@ -678,7 +680,8 @@ async function registrar(){
   const notas = [$("fNotas").value.trim(), ...extras].filter(Boolean).join(" | ") || "sin notas";
   const lineas = items.map(it => ({ modelo: nombreDe(it), medidas: medidasDe(it), cantidad: parseInt(it.cantidad, 10) || 1, grosor: it.grosor, precioUnitario: 0, personalizado: esPers(it), hpPorPieza: esPers(it) ? hpDe(it) : null }));
   if(!idemActual) idemActual = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
-  const order = { idem: idemActual, cliente: $("fCliente").value.trim(), contacto: $("fContacto").value.trim(), zona: $("fZona").value.trim(), requiereFactura: false, fechaLimite: "", notas, items: lineas };
+  const order = { idem: idemActual, cliente: $("fCliente").value.trim(), contacto: $("fContacto").value.trim(), zona: $("fZona").value.trim(), requiereFactura: false, fechaLimite: "", asignado: $("fAsignado").value, notas, items: lineas };
+  try{ localStorage.setItem("joart_asignado", $("fAsignado").value); }catch(e){}
   registrando = true; $("regBtn").disabled = true; $("regBtn").textContent = "Registrando…";
   try{
     let logos = []; if(archivos.length){ try{ logos = await Promise.all(archivos.map(async f => ({ nombre: f.name, tipo: f.type, contenido: await fileToB64(f) }))); }catch(e){ console.error(e); } }

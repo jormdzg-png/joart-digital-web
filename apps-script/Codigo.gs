@@ -3,7 +3,7 @@
  * ----------------------------------------------------------------
  * Lo que hace:
  *  1) REGISTRA pedidos nuevos (panel.html → Nuevo): fila en "Base de datos",
- *     logos a Drive, tarjeta en ClickUp (sin asignar) y código de seguimiento JD-XXXXX.
+ *     logos a Drive, tarjeta en ClickUp (asignada a quien elijas en el panel) y código de seguimiento JD-XXXXX.
  *  2) COTIZACIÓN (panel.html → Proyectos): lee el pedido por su CÓDIGO y guarda
  *     precios / cambios de cantidad en la MISMA fila (nunca crea otra).
  *  3) LISTA de proyectos leída directo del Sheets (la usa el Asistente sin IA).
@@ -35,6 +35,7 @@ const CONFIG_LOCAL = {
   CLICKUP_API_TOKEN: "",
   CLICKUP_LIST_ID: "901420243231",
   CLICKUP_USER_ID_SERGIO: "118288039",
+  CLICKUP_USER_ID_JORGE: "234292774",
   CONTRASENA: "",
 };
 
@@ -682,6 +683,9 @@ function crearTarjetaClickUp(order, items, logoUrls, codigo) {
   else desc.push("", "Logo: el cliente lo mandará por WhatsApp.");
 
   const payload = { name: order.cliente, description: desc.join("\n") };
+  // Asignación elegida en el panel (solo se aceptan los dos ids configurados)
+  const idAsignado = order.asignado === "sergio" ? cfg("CLICKUP_USER_ID_SERGIO") : order.asignado === "jorge" ? cfg("CLICKUP_USER_ID_JORGE") : "";
+  if (/^\d+$/.test(String(idAsignado || ""))) payload.assignees = [parseInt(idAsignado, 10)];
   const m = String(order.fechaLimite || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) {
     payload.due_date = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10), 12, 0, 0).getTime();
