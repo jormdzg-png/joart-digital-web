@@ -963,20 +963,35 @@ function listarProyectos() {
 }
 
 // ============ SHEETS → CLICKUP: CAMBIO DE ESTATUS ============
-/** Nombre del estatus de ClickUp cuyo texto (sin el "4. " del inicio) coincide con lo escrito en Sheets. */
+// Qué estatus de ClickUp le toca a cada estatus del Sheets (clave = estatus del Sheets sin acentos, en minúsculas).
+// Los estatus que no estén aquí NO se tocan en ClickUp. Cámbialo aquí si quieres otra equivalencia.
+const ESTATUS_SHEETS_A_CLICKUP = {
+  "hacer render":    "en diseño",
+  "corregir render": "en diseño",
+  "en revision":     "en revisión cliente",
+  "imprimir":        "en producción",
+  "repetir":         "en producción",
+  "enviar":          "en producción",
+  "enviado":         "terminado",
+  "entregado":       "terminado",
+};
+
+/** Nombre real (tal como está en ClickUp) del estatus que le toca al texto escrito en el Sheets, o null. */
 function estatusClickUpPorNombre(texto) {
-  const buscado = normTxt(texto);
-  if (!buscado) return null;
+  const destino = ESTATUS_SHEETS_A_CLICKUP[normTxt(texto)];
+  if (!destino) return null;
   estatusClickUpPorPatron(/./);   // asegura la lista en caché
   const nombres = JSON.parse(CacheService.getScriptCache().get("ESTATUS_CLICKUP") || "[]");
+  const buscado = normTxt(destino);
   for (let i = 0; i < nombres.length; i++) if (normTxt(String(nombres[i]).replace(/^\d+\.\s*/, "")) === buscado) return nombres[i];
   return null;
 }
 
 /**
  * Activador instalable (ver instalarSincronizacionEstatus): cuando cambias la columna Estatus en Sheets,
- * la tarjeta de ClickUp cambia al mismo estatus. El sentido contrario ya lo hace el webhook.
- * Se omiten sin ruido las filas sin tarjeta (pedidos viejos). Si el estatus no existe en ClickUp, avisa con un mensaje.
+ * la tarjeta de ClickUp pasa al estatus equivalente (tabla de arriba). Omite sin ruido las filas sin tarjeta
+ * (pedidos viejos) y los estatus que no están en la tabla. Si ClickUp no tiene el estatus de la tabla, avisa.
+ * Marca la tarjeta para que el aviso de vuelta de ClickUp (webhook) no vuelva a escribir el Sheets.
  */
 function onEditEstatus(e) {
   try {
@@ -993,16 +1008,18 @@ function onEditEstatus(e) {
       const codigo = codigoDeNota(sheet.getRange(f, 1).getNote());
       const datos = codigo ? leerSeguimiento(codigo) : null;
       if (!valor || !datos || !datos.taskId) continue;
+      if (!ESTATUS_SHEETS_A_CLICKUP[normTxt(valor)]) continue;
       const destino = estatusClickUpPorNombre(valor);
-      if (!destino) { faltan.push(valor); continue; }
+      if (!destino) { faltan.push(ESTATUS_SHEETS_A_CLICKUP[normTxt(valor)]); continue; }
       const tarea = obtenerTareaClickUp(datos.taskId);
       if (tarea && tarea.status && tarea.status.status === destino) continue;
+      CacheService.getScriptCache().put("SYNC_" + datos.taskId, "1", 90);
       UrlFetchApp.fetch("https://api.clickup.com/api/v2/task/" + datos.taskId, {
         method: "put", contentType: "application/json", headers: { Authorization: cfg("CLICKUP_API_TOKEN") },
         payload: JSON.stringify({ status: destino }), muteHttpExceptions: true,
       });
     }
-    if (faltan.length) SpreadsheetApp.getActive().toast('ClickUp no tiene el estatus "' + faltan[0] + '". Revisa cómo está escrito.', "Estatus", 8);
+    if (faltan.length) SpreadsheetApp.getActive().toast('ClickUp no tiene el estatus "' + faltan[0] + '". Revisa la tabla ESTATUS_SHEETS_A_CLICKUP.', "Estatus", 8);
   } catch (err) {
     Logger.log("ERROR onEditEstatus: " + String(err));
   }
@@ -1160,6 +1177,7 @@ function codigoPorTarea(taskId) {
 function manejarWebhookClickUp(body) {
   try {
     if (body.event !== "taskStatusUpdated") return jsonOutput({ ok: true, ignorado: true });
+    if (CacheService.getScriptCache().get("SYNC_" + body.task_id)) return jsonOutput({ ok: true, ignorado: true, motivo: "cambio hecho desde Sheets" });
     const tarea = obtenerTareaClickUp(body.task_id);
     if (!tarea) return jsonOutput({ ok: false, error: "No se pudo leer la tarea desde ClickUp" });
 
