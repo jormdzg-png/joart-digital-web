@@ -970,7 +970,7 @@ const ESTATUS_SHEETS_A_CLICKUP = {
   "hacer render":    "en diseño",
   "corregir render": "en diseño",
   "en revision":     "en revisión cliente",
-  "imprimir":        "en producción",
+  "imprimir":        "pre-prensa / suajes",   // 7 dic 2026: Imprimir va a Pre-prensa, no a En producción
   "repetir":         "en producción",
   "enviar":          "en producción",
   "enviado":         "terminado",
