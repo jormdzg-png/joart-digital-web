@@ -970,11 +970,12 @@ const ESTATUS_SHEETS_A_CLICKUP = {
   "hacer render":    "en diseño",
   "corregir render": "en diseño",
   "en revision":     "en revisión cliente",
-  "imprimir":        "pre-prensa / suajes",   // 7 dic 2026: Imprimir va a Pre-prensa, no a En producción
+  // 7 dic 2026: Imprimir → Pre-prensa; Repetir (ya se había impreso) → En producción; Enviar y Enviado → Terminado; Entregado → Entregado
+  "imprimir":        "pre-prensa",
   "repetir":         "en producción",
-  "enviar":          "en producción",
+  "enviar":          "terminado",
   "enviado":         "terminado",
-  "entregado":       "terminado",
+  "entregado":       "entregado",
 };
 
 /** Nombre real (tal como está en ClickUp) del estatus que le toca al texto escrito en el Sheets, o null. */
