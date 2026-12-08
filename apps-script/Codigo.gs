@@ -968,7 +968,7 @@ function listarProyectos() {
 // Los estatus que no estén aquí NO se tocan en ClickUp. Cámbialo aquí si quieres otra equivalencia.
 const ESTATUS_SHEETS_A_CLICKUP = {
   "hacer render":    "en diseño",
-  "corregir render": "en diseño",
+  "corregir render": "corrección requerida",
   "en revision":     "en revisión cliente",
   // 7 dic 2026: Imprimir → Pre-prensa; Repetir (ya se había impreso) → En producción; Enviar y Enviado → Terminado; Entregado → Entregado
   "imprimir":        "pre-prensa",
