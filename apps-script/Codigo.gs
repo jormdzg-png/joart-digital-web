@@ -932,6 +932,11 @@ function agregarNotaClickUp(taskId, nota) {
 // ============ LISTA DE PROYECTOS (la usan el panel y el Asistente sin IA) ============
 
 /** De qué Google Sheets está leyendo ESTE script (el asistente lo compara con el Sheets correcto y avisa si no coincide). */
+/** Cuántos pedidos con folio (JD-…) ha registrado el sistema en total (lo usa el asistente para "¿en qué número de cliente vamos?"). */
+function totalRegistrados_() {
+  try { return PropertiesService.getScriptProperties().getKeys().filter(function (k) { return k.indexOf("SEGUIMIENTO_") === 0; }).length; } catch (e) { return 0; }
+}
+
 function origenLibro_() {
   try {
     const ss = hojaProyectos().getParent();
@@ -985,7 +990,7 @@ function listarProyectos() {
   try {
     const sheet = hojaProyectos();
     const ult = sheet.getLastRow();
-    if (ult < 2) return jsonOutput({ ok: true, proyectos: [], generado: new Date().toISOString(), origen: origenLibro_() });
+    if (ult < 2) return jsonOutput({ ok: true, proyectos: [], generado: new Date().toISOString(), origen: origenLibro_(), registrados: totalRegistrados_() });
     const vals = sheet.getRange(1, 1, ult, 11).getDisplayValues();
     const precios = sheet.getRange(1, COL.PRECIO + 1, ult, 1).getValues();
     const notas = sheet.getRange(1, 1, ult, 1).getNotes();
@@ -1008,7 +1013,7 @@ function listarProyectos() {
         contacto: lineaDeNota(notas[i][0], "Contacto:"), notas: lineaDeNota(notas[i][0], "Notas:"),
       });
     }
-    return jsonOutput({ ok: true, proyectos: proyectos, generado: new Date().toISOString(), origen: origenLibro_() });
+    return jsonOutput({ ok: true, proyectos: proyectos, generado: new Date().toISOString(), origen: origenLibro_(), registrados: totalRegistrados_() });
   } catch (err) {
     Logger.log("ERROR listarProyectos: " + String(err));
     return jsonOutput({ ok: false, error: String(err) });

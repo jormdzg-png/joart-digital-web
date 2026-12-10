@@ -213,6 +213,26 @@ form.comp:focus-within{border-color:var(--terra);}
 .err{color:var(--danger);font-size:12.5px;margin-top:8px;}
 #toast{position:fixed;left:50%;bottom:78px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:10px;font:600 12.5px var(--sans);opacity:0;pointer-events:none;transition:.2s;z-index:40;} #toast.on{opacity:1;transform:translate(-50%,0);}
 @media (min-width:900px){ #toast{bottom:28px;} }
+/* herramientas */
+.ht{display:none;} .ht.on{display:block;}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;} .fgrid .full{grid-column:1/-1;}
+.fgrid label,.panel label.lb{display:block;font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-bottom:4px;}
+.fgrid input,.fgrid select,.fgrid textarea,.panel textarea.big{width:100%;border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:9px;padding:8px 10px;font:inherit;outline:none;}
+.fgrid input:focus,.fgrid select:focus,.fgrid textarea:focus,.panel textarea.big:focus{border-color:var(--terra);}
+.fgrid textarea{min-height:84px;resize:vertical;}
+.drop{display:flex;flex-direction:column;align-items:center;gap:4px;border:2px dashed var(--line2);border-radius:14px;padding:22px 12px;text-align:center;cursor:pointer;color:var(--mute);}
+.drop:hover,.drop.on{border-color:var(--terra);color:var(--ink);background:color-mix(in srgb,var(--terra) 8%,transparent);}
+.drop b{color:var(--ink);}
+.cp{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);} .cp:last-of-type{border:0;}
+.cp span{flex:none;width:112px;font:600 10.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);}
+.cp b{flex:1;min-width:0;font-weight:500;word-break:break-word;} .cp b.vacio{color:var(--mute);font-style:italic;}
+.cp button{flex:none;border:1px solid var(--line2);background:transparent;border-radius:8px;padding:4px 10px;font:600 11px var(--mono);color:var(--ink);} .cp button:hover{border-color:var(--terra);background:color-mix(in srgb,var(--terra) 14%,transparent);}
+.cp-all{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;}
+.pq-row{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:8px;align-items:center;margin-bottom:6px;}
+.pq-row input{min-width:0;}
+.estado-ok{color:var(--sage);} .estado-mal{color:var(--danger);} 
+.prompt-box{border-left:3px solid var(--terra);background:var(--card2);padding:12px 14px;border-radius:0 12px 12px 0;font-size:14px;line-height:1.6;}
+@media (max-width:520px){ .fgrid{grid-template-columns:1fr;} .cp span{width:84px;} }
 @media (max-width:899px){
   header{gap:8px;padding-left:12px;padding-right:12px;}
   .ttl{display:none;} .logo{width:30px;height:30px;}
@@ -240,6 +260,53 @@ form.comp:focus-within{border-color:var(--terra);}
   <div class="views">
     <section class="view on" id="v-hoy"><div class="wrapw" id="hoyBody"></div></section>
     <section class="view" id="v-semana"><div class="wrapw" id="semBody"></div></section>
+    <section class="view" id="v-herr"><div class="wrapw">
+      <div class="nav-sem"><h1>Herramientas</h1><div class="seg" id="herTabs"><button type="button" data-ht="factura">Factura</button><button type="button" data-ht="paquete">Paquete</button><button type="button" data-ht="render">Render</button></div></div>
+
+      <div class="ht" id="ht-factura"><div class="grid2">
+        <div class="panel"><h3>Constancia de situación fiscal</h3>
+          <label class="drop" id="csfDrop" for="csfFile"><b>Sube la CSF (PDF)</b><span>o suéltala aquí · se lee en tu equipo, no se sube a ningún lado</span></label>
+          <input type="file" id="csfFile" accept="application/pdf,.pdf" hidden>
+          <details style="margin-top:10px"><summary class="mut" style="cursor:pointer">…o pega el texto de la CSF</summary><textarea class="big" id="csfTxt" rows="5" style="margin-top:8px"></textarea><button type="button" class="btn ghost" id="csfLeer" style="margin-top:8px">Leer texto</button></details>
+          <div class="mut" id="csfEstado"></div>
+          <div class="fgrid">
+            <div><label for="fRfc">RFC</label><input id="fRfc" autocomplete="off" spellcheck="false"></div>
+            <div><label for="fCp">Código postal</label><input id="fCp" inputmode="numeric" autocomplete="off"></div>
+            <div class="full"><label for="fRazon">Razón social</label><input id="fRazon" autocomplete="off"></div>
+            <div class="full"><label for="fReg">Régimen fiscal</label><select id="fReg"></select></div>
+            <div><label for="fMail">Correo</label><input id="fMail" type="email" autocomplete="off"></div>
+            <div><label for="fMonto">Monto con IVA</label><input id="fMonto" inputmode="decimal" autocomplete="off" placeholder="1,160.00"></div>
+            <div class="full"><label for="fPed">Pedido (opcional: llena concepto y monto)</label><select id="fPed"></select></div>
+            <div class="full"><label for="fConc">Concepto (opcional)</label><input id="fConc" autocomplete="off"></div>
+          </div>
+        </div>
+        <div class="panel"><h3>Para copiar y pegar</h3><div id="fOut"></div></div>
+      </div></div>
+
+      <div class="ht" id="ht-paquete"><div class="grid2">
+        <div class="panel"><h3>Datos del envío</h3>
+          <div class="fgrid">
+            <div class="full"><label for="pPed">Proyecto</label><select id="pPed"></select></div>
+            <div><label for="pNombre">Nombre</label><input id="pNombre" autocomplete="off"></div>
+            <div><label for="pTel">Teléfono</label><input id="pTel" inputmode="tel" autocomplete="off"></div>
+            <div class="full"><label for="pDir">Dirección (pégala aquí)</label><textarea id="pDir" placeholder="Calle, número, colonia, ciudad, CP…"></textarea></div>
+            <div class="full"><label>Medidas del paquete (cm)</label><div id="pPaq"></div><button type="button" class="btn ghost" id="pMas">+ Otro paquete</button> <span class="mut" id="pEstado"></span></div>
+            <div><label for="pPeso">Peso (kg)</label><input id="pPeso" inputmode="decimal" autocomplete="off"></div>
+            <div><label for="pCont">Contenido</label><input id="pCont" autocomplete="off"></div>
+          </div>
+        </div>
+        <div class="panel"><h3>Para copiar y pegar</h3><div id="pOut"></div></div>
+      </div></div>
+
+      <div class="ht" id="ht-render"><div class="grid2">
+        <div class="panel"><h3>Prompt de render</h3>
+          <div class="fgrid"><div class="full"><label for="rPed">Proyecto</label><select id="rPed"></select></div></div>
+          <p style="margin:12px 0 0"><label><input type="checkbox" id="rLogo"> Hay logo adjunto</label></p>
+          <p style="margin:6px 0 0"><label><input type="checkbox" id="rNotas"> Incluir las notas del pedido como contexto de la marca</label></p>
+        </div>
+        <div class="panel"><h3>Para copiar</h3><div id="rOut"></div></div>
+      </div></div>
+    </div></section>
     <section class="view" id="v-chat">
       <div class="chat">
         <div id="log"></div>
@@ -278,6 +345,7 @@ form.comp:focus-within{border-color:var(--terra);}
 
 <script src="joart-core.js"></script>
 <script src="asistente-motor.js"></script>
+<script src="asistente-herramientas.js"></script>
 <script>
 (function(){
 "use strict";
@@ -337,6 +405,7 @@ function cargarDatos(forzar){
       if(!p.ok) throw new Error(p.error || "error");
       datos.proyectos = (p.proyectos || []).map((x, n) => Object.assign(x, { _id:n }));
       if(i && i.ok){ datos.inventario = i.inventario || []; datos.ultimoConteo = i.ultimoConteo || ""; }
+      datos.registrados = p.registrados || 0;
       origen = p.origen && p.origen.id ? p.origen : (p.origen && p.origen.error ? { error:p.origen.error } : null);
       cargadoEn = Date.now(); errorConn = ""; guardarCache();
       pintarTodo(); syncNotas();
@@ -359,11 +428,12 @@ const I = {
   semana:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   chat:'<svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
   notas:'<svg viewBox="0 0 24 24"><path d="M5 3h11l4 4v14H5z"/><path d="M9 11h7M9 15h7"/></svg>',
+  herr:'<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>',
 };
-const VISTAS = [["hoy","Hoy"],["semana","Semana"],["chat","Preguntar"],["notas","Notas"]];
+const VISTAS = [["hoy","Hoy"],["semana","Semana"],["chat","Preguntar"],["notas","Notas"],["herr","Herramientas"]];
 function pintarNav(){
   const h = VISTAS.map(([k, n]) => `<button type="button" data-v="${k}" aria-label="${n}">${I[k]}<span>${n}</span></button>`).join("");
-  $("rail").innerHTML = h + '<div class="sp"></div><div class="mini-i">1–4 cambian de sección<br>/ pregunta · Ctrl K busca</div>';
+  $("rail").innerHTML = h + '<div class="sp"></div><div class="mini-i">1–5 cambian de sección<br>/ pregunta · Ctrl K busca</div>';
   $("bar").innerHTML = h;
 }
 let vista = "hoy";
@@ -371,7 +441,7 @@ function ir(v){
   vista = v; ls.set(K.vista, v);
   document.querySelectorAll(".view").forEach((el) => el.classList.toggle("on", el.id === "v-" + v));
   document.querySelectorAll("nav button[data-v]").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
-  if(v === "hoy") pintarHoy(); if(v === "semana") pintarSemana(); if(v === "notas") pintarNotas();
+  if(v === "hoy") pintarHoy(); if(v === "semana") pintarSemana(); if(v === "notas") pintarNotas(); if(v === "herr") pintarHerr();
   if(v === "chat") setTimeout(() => $("input").focus(), 30);
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("nav button[data-v]"); if(b) ir(b.dataset.v); });
@@ -503,7 +573,7 @@ async function preguntar(texto){
   const ok = await cargarDatos(false);
   if(!ok && !datos.proyectos.length){ msg("assistant", "No pude leer el Sheets ahora mismo. Revisa tu internet o la conexión e intenta otra vez."); return; }
   const core = { parsearPedidoTexto, precioCatalogo, cotizarPersonalizado, geomPers, hpExhibidor, grosorMinimoPers, MODELOS, PERSONALIZADO, grosoresDeModelo };
-  let r; try{ r = M.responder(texto, datos, { core, alias }); }catch(err){ console.error(err); r = { html:"Algo salió mal al buscar. Intenta con otras palabras." }; }
+  let r; try{ r = M.responder(texto, datos, { core, alias, herr: window.Herr }); }catch(err){ console.error(err); r = { html:"Algo salió mal al buscar. Intenta con otras palabras." }; }
   if(r.nota){ agregarPendiente(r.nota); pintarHoy(); }
   msg("assistant", r.html);
 }
@@ -685,7 +755,7 @@ function cerrarPal(){ $("pal").classList.remove("on"); if(!$("drawer").classList
 function filtrarPal(){
   const t = $("palIn").value.trim(), q = M.norm(t), out = [];
   if(t) out.push({ n:"Preguntar: " + t, k:"enter", f:() => { ir("chat"); preguntar(t); } });
-  [["Ir a Hoy","hoy"],["Ir a Semana","semana"],["Ir a Preguntar","chat"],["Ir a Notas","notas"]].forEach(([n, v]) => { if(!q || M.norm(n).indexOf(q) > -1) out.push({ n, k:"sección", f:() => ir(v) }); });
+  [["Ir a Hoy","hoy"],["Ir a Semana","semana"],["Ir a Preguntar","chat"],["Ir a Notas","notas"],["Ir a Herramientas","herr"],["Factura desde CSF","herr:factura"],["Datos de paquete","herr:paquete"],["Prompt de render","herr:render"]].forEach(([n, v]) => { if(!q || M.norm(n).indexOf(q) > -1) out.push({ n, k:"sección", f:() => { const [vv, tb] = v.split(":"); if(tb) herTab = tb; ir(vv); } }); });
   [["Nueva nota", () => { ir("notas"); nuevaNota(""); $("nEd").dataset.abierto = "1"; pintarNotas(); }], ["Actualizar datos", () => cargarDatos(true).then((ok) => toast(ok ? "Datos actualizados" : "No se pudo actualizar"))], ["Cambiar tema", () => cambiarTema()], ["Conexión", () => abrirModal()]]
     .forEach(([n, f]) => { if(!q || M.norm(n).indexOf(q) > -1) out.push({ n, k:"acción", f }); });
   if(q.length >= 2){
@@ -732,8 +802,149 @@ document.addEventListener("keydown", (e) => {
   const tag = (document.activeElement && document.activeElement.tagName) || "";
   if(/INPUT|TEXTAREA|SELECT/.test(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
   if(e.key === "/"){ e.preventDefault(); ir("chat"); }
-  else if(e.key >= "1" && e.key <= "4") ir(VISTAS[+e.key - 1][0]);
+  else if(e.key >= "1" && e.key <= "5") ir(VISTAS[+e.key - 1][0]);
 });
+
+
+/* ===================== HERRAMIENTAS ===================== */
+let herTab = "factura", csf = null;
+const Hh = window.Herr;
+const limpioT = (v) => { const t = String(v == null ? "" : v).trim(); return /^(n\s*\/?\s*a|-|—)?$/i.test(t) ? "" : t; };
+function proyectosElegibles(){
+  return datos.proyectos.filter((p) => p.cliente && limpioT(p.tipo) && limpioT(p.estatus))
+    .slice().sort((a, b) => ((M.esVivo(b) ? 1 : 0) - (M.esVivo(a) ? 1 : 0)) || (b._id - a._id));
+}
+function llenarSelectProy(sel, vacio){
+  const val = sel.value;
+  sel.innerHTML = `<option value="">${vacio}</option>` + proyectosElegibles().map((p) => `<option value="${p._id}">${esc(p.cliente)} · ${esc(M.tipoCorto(p))} · ${esc(p.estatus)}</option>`).join("");
+  if(val && sel.querySelector(`option[value="${val}"]`)) sel.value = val;
+}
+const proyDe = (sel) => datos.proyectos.find((p) => String(p._id) === String(sel.value));
+function pintarCopias(el, campos, texto, etiquetaTodo){
+  el.innerHTML = campos.map(([k, v]) => `<div class="cp"><span>${esc(k)}</span><b class="${v ? "" : "vacio"}">${v ? esc(v) : "falta"}</b>${v ? `<button type="button" data-cp="${esc(v)}">Copiar</button>` : ""}</div>`).join("") +
+    `<div class="cp-all"><button type="button" class="btn" data-cp="${esc(texto)}">${etiquetaTodo || "Copiar todo"}</button></div>`;
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-cp]"); if(b) copiar(b.getAttribute("data-cp")); });
+
+function pintarHerr(){
+  document.querySelectorAll("#herTabs button").forEach((b) => b.classList.toggle("on", b.dataset.ht === herTab));
+  document.querySelectorAll(".ht").forEach((el) => el.classList.toggle("on", el.id === "ht-" + herTab));
+  llenarSelectProy($("fPed"), "— ninguno —"); llenarSelectProy($("pPed"), "— elige un proyecto —"); llenarSelectProy($("rPed"), "— elige un proyecto —");
+  if(!$("fReg").options.length) llenarRegimenes(null);
+  pintarFactura(); pintarPaquete(); pintarRender();
+}
+$("herTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-ht]"); if(b){ herTab = b.dataset.ht; pintarHerr(); } });
+
+/* ---- Factura ---- */
+function llenarRegimenes(sel){
+  const op = Hh.REGIMENES.map(([c, n]) => `<option value="${c}">${c} · ${esc(n)}</option>`).join("");
+  $("fReg").innerHTML = `<option value="">— elige —</option>` + op;
+  if(sel) $("fReg").value = sel;
+}
+function pintarFactura(){
+  const clave = $("fReg").value, reg = Hh.REGIMENES.find((r) => r[0] === clave);
+  const c = { rfc: $("fRfc").value.trim().toUpperCase(), razonSocial: $("fRazon").value.trim(), cp: $("fCp").value.trim(), regimen: reg ? { clave: reg[0], nombre: reg[1] } : null };
+  const d = Hh.datosFactura(c, $("fMail").value, $("fMonto").value, $("fConc").value);
+  pintarCopias($("fOut"), d.campos, d.texto, "Copiar todo");
+  if(d.iva) $("fOut").insertAdjacentHTML("beforeend", `<div class="mut">${Hh.dinero(d.iva.total)} ÷ 1.16 = ${Hh.dinero(d.iva.subtotal)} + IVA ${Hh.dinero(d.iva.iva)}</div>`);
+}
+function aplicarCSF(texto){
+  csf = Hh.parsearCSF(texto);
+  $("fRfc").value = csf.rfc; $("fRazon").value = csf.razonSocial; $("fCp").value = csf.cp;
+  llenarRegimenes(csf.regimen ? csf.regimen.clave : "");
+  const est = $("csfEstado");
+  if(csf.faltan.length === 4){ est.className = "mut estado-mal"; est.textContent = "No encontré datos fiscales en ese texto. ¿Es la Constancia de Situación Fiscal?"; }
+  else {
+    est.className = "mut " + (csf.faltan.length ? "estado-mal" : "estado-ok");
+    est.textContent = (csf.faltan.length ? "Leída, pero no encontré: " + csf.faltan.join(", ") + ". Escríbelo a mano. " : "Leída ✓ ") + (csf.variosRegimenes ? "Tiene varios regímenes (" + csf.regimenes.map((r) => r.clave).join(", ") + "): elige el que el cliente usará para facturar." : "");
+  }
+  pintarFactura();
+}
+let pdfListo = null;
+function cargarPdfJs(){
+  if(pdfListo) return pdfListo;
+  pdfListo = new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "vendor/pdf.min.js"; s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js"; ok(window.pdfjsLib); }; s.onerror = () => mal(new Error("No cargó el lector de PDF")); document.head.appendChild(s); });
+  return pdfListo;
+}
+async function textoDePdf(file){
+  const lib = await cargarPdfJs();
+  const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+  let out = [];
+  for(let n = 1; n <= pdf.numPages; n++){
+    const pg = await pdf.getPage(n), tc = await pg.getTextContent();
+    const filas = new Map();
+    tc.items.forEach((it) => { if(!it.str || !it.str.trim()) return; const y = Math.round(it.transform[5] / 3); const a = filas.get(y) || []; a.push({ x: it.transform[4], t: it.str }); filas.set(y, a); });
+    Array.from(filas.keys()).sort((a, b) => b - a).forEach((y) => out.push(filas.get(y).sort((a, b) => a.x - b.x).map((i) => i.t).join(" ")));
+  }
+  return out.join("\n");
+}
+async function leerArchivoCSF(file){
+  const est = $("csfEstado");
+  if(!file) return;
+  if(!/pdf$/i.test(file.name) && file.type !== "application/pdf"){ est.className = "mut estado-mal"; est.textContent = "Sube el PDF de la constancia (o pega su texto abajo)."; return; }
+  est.className = "mut"; est.textContent = "Leyendo " + file.name + "…";
+  try{
+    const t = await textoDePdf(file);
+    if(!t.trim()){ est.className = "mut estado-mal"; est.textContent = "Ese PDF no trae texto (parece una foto o escaneo). Descarga la CSF original del SAT, o pega el texto."; return; }
+    aplicarCSF(t);
+  }catch(err){ console.error(err); est.className = "mut estado-mal"; est.textContent = "No pude leer ese PDF: " + (err && err.message || err); }
+}
+$("csfFile").addEventListener("change", (e) => { leerArchivoCSF(e.target.files[0]); e.target.value = ""; });
+const drop = $("csfDrop");
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("on"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("on"); }));
+drop.addEventListener("drop", (e) => leerArchivoCSF(e.dataTransfer.files[0]));
+$("csfLeer").addEventListener("click", () => aplicarCSF($("csfTxt").value));
+["fRfc", "fRazon", "fCp", "fReg", "fMail", "fMonto", "fConc"].forEach((id) => $(id).addEventListener("input", pintarFactura));
+$("fPed").addEventListener("change", () => {
+  const p = proyDe($("fPed")); if(!p) return;
+  $("fConc").value = [limpioT(p.cantidad), limpioT(p.tipo)].filter(Boolean).join(" · ");
+  if(M.precioDe(p)) $("fMonto").value = String(M.precioDe(p));
+  pintarFactura();
+});
+
+/* ---- Paquete ---- */
+let paquetes = [{ alto: "", ancho: "", largo: "" }];
+function pintarPaqRows(){
+  $("pPaq").innerHTML = paquetes.map((p, i) => `<div class="pq-row"><input data-pq="${i}" data-k="alto" inputmode="decimal" placeholder="Alto" value="${esc(p.alto)}"><input data-pq="${i}" data-k="ancho" inputmode="decimal" placeholder="Ancho" value="${esc(p.ancho)}"><input data-pq="${i}" data-k="largo" inputmode="decimal" placeholder="Largo" value="${esc(p.largo)}">${paquetes.length > 1 ? `<button type="button" class="ibtn" data-pqdel="${i}">✕</button>` : "<span></span>"}</div>`).join("");
+}
+function pintarPaquete(){
+  const p = proyDe($("pPed"));
+  const d = Hh.datosPaquete({ cliente: p ? p.cliente : "", nombre: $("pNombre").value, telefono: $("pTel").value, direccion: $("pDir").value, paquetes, peso: $("pPeso").value, contenido: $("pCont").value, folio: p ? p.codigo : "" });
+  pintarCopias($("pOut"), d.campos, d.texto, "Copiar todo junto");
+}
+$("pPaq").addEventListener("input", (e) => { const i = e.target.dataset.pq; if(i != null){ paquetes[+i][e.target.dataset.k] = e.target.value; pintarPaquete(); } });
+$("pPaq").addEventListener("click", (e) => { const b = e.target.closest("[data-pqdel]"); if(b){ paquetes.splice(+b.dataset.pqdel, 1); pintarPaqRows(); pintarPaquete(); } });
+$("pMas").addEventListener("click", () => { if(paquetes.length < 5){ paquetes.push({ alto: "", ancho: "", largo: "" }); pintarPaqRows(); pintarPaquete(); } });
+["pNombre", "pTel", "pDir", "pPeso", "pCont"].forEach((id) => $(id).addEventListener("input", pintarPaquete));
+$("pPed").addEventListener("change", async () => {
+  const p = proyDe($("pPed")); if(!p) return;
+  $("pNombre").value = Hh.nombreDeContacto(p.contacto) || ""; $("pTel").value = Hh.telefonoDe(p.contacto) || "";
+  $("pCont").value = [limpioT(p.cantidad), limpioT(p.tipo)].filter(Boolean).join(" · ");
+  $("pEstado").textContent = ""; paquetes = [{ alto: "", ancho: "", largo: "" }]; pintarPaqRows(); pintarPaquete();
+  if(!p.codigo){ $("pEstado").textContent = "Sin folio: escribe las medidas."; return; }
+  $("pEstado").textContent = "Buscando medidas en Producción…";
+  try{
+    const r = await llamar("fotosProduccion", { codigo: p.codigo, meta: true });
+    if(proyDe($("pPed")) !== p) return;
+    const d = r && r.ok && r.datos;
+    const lista = d ? [{ alto: d.alto, ancho: d.ancho, largo: d.largo }].concat(d.extras || []).filter((x) => Number(x.alto) > 0 && Number(x.ancho) > 0 && Number(x.largo) > 0) : [];
+    if(lista.length){ paquetes = lista.map((x) => ({ alto: String(x.alto), ancho: String(x.ancho), largo: String(x.largo) })); pintarPaqRows(); $("pEstado").textContent = "Medidas tomadas de Producción ✓"; }
+    else $("pEstado").textContent = "Producción aún no captura las medidas: escríbelas.";
+    pintarPaquete();
+  }catch(err){ $("pEstado").textContent = "No pude consultar Producción: escribe las medidas."; }
+});
+
+/* ---- Render ---- */
+function pintarRender(){
+  const p = proyDe($("rPed")), el = $("rOut");
+  if(!p){ el.innerHTML = '<div class="vacio">Elige un proyecto.</div>'; return; }
+  const core = { MODELOS: typeof MODELOS !== "undefined" ? MODELOS : [] };
+  const t = Hh.promptRender(p, { core, logo: $("rLogo").checked, notas: $("rNotas").checked });
+  el.innerHTML = `<div class="prompt-box">${esc(t)}</div><div class="cp-all"><button type="button" class="btn" data-cp="${esc(t)}">Copiar prompt</button></div>`;
+}
+["rPed", "rLogo", "rNotas"].forEach((id) => $(id).addEventListener("change", pintarRender));
+pintarPaqRows();
 
 /* ===================== arranque ===================== */
 function pintarTodo(){ pintarConexion(); if(vista === "hoy") pintarHoy(); else if(vista === "semana") pintarSemana(); }

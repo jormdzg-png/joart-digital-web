@@ -422,6 +422,7 @@
 
   /* ===================== datos puntuales de un cliente ===================== */
   const CAMPOS = [
+    ["folio", /\b(folio|codigo de seguimiento|codigo)\b/],
     ["contacto", /(telefono|whatsapp|contacto|celular|numero de|correo|\bnumero\b)/],
     ["factura", /(factura|facturar|facturan)/],
     ["notas", /\b(notas?|detalles?|comentarios?|observaci\w+|indicaciones)\b/],
@@ -461,6 +462,7 @@
         return `${nom}${tag} se entrega el <b>${esc(f)}</b>` + (d === null ? "" : d < 0 ? ` (<b>hace ${plural(-d, "día", "días")}</b> ⚠)` : d === 0 ? " (<b>hoy</b>)" : d === 1 ? " (mañana)" : ` (en ${d} días)`) + `; ahorita va en ${esc(p.estatus || "—")}.`;
       }
       case "estatus": return `${nom}${tag} va en <b>${esc(p.estatus || "sin estatus")}</b>${limpio(p.fechaLimite) ? `, entrega el ${esc(p.fechaLimite)}` : ""}.`;
+      case "folio": return `${nom}${tag}: ` + (p.codigo ? `<b>${esc(p.codigo)}</b>` : "sin folio registrado (se capturó a mano).");
       case "contacto": return `${nom}${tag}: ${p.contacto ? esc(p.contacto) : "no tiene contacto registrado"}`;
       case "factura": return `${nom}${tag}: ` + (norm(p.factura) === "si" ? "<b>sí</b> pidió factura." : norm(p.factura) === "no" ? "<b>no</b> pidió factura." : "no hay dato de factura.");
       case "notas": return `${nom}${tag}: ` + (p.notas ? esc(p.notas) : "sin notas.");
@@ -484,7 +486,9 @@
 • <b>Listas</b>: «¿qué hay en imprimir?», «atrasados», «por cobrar», «los que piden factura», «pendientes de render»<br>
 • <b>Cuentas</b>: «¿cuántos hay en imprimir?», «¿cuánto nos deben?», «ventas de septiembre», «¿cuántas piezas llevamos?»<br>
 • <b>Rankings</b>: «el pedido más grande», «quién debe más», «el más urgente»<br>
-• <b>Láminas y precios</b>: «¿alcanzan las láminas?», «precio de 15 floor stand 3 niveles»<br>
+• <b>Láminas y precios</b>: «¿alcanzan las láminas?», «precio de 15 floor stand 3 niveles»<br>• <b>Negocio</b>: «estadísticas», «en qué número de cliente vamos», «clientes que repiten», «lista de precios», «qué datos faltan»<br>
+• <b>Por cliente</b>: «folio de Osyn», «teléfono de Osyn», «prompt de render de Osyn»<br>
+• <b>Factura, paquete y prompt</b>: en la sección Herramientas<br>
 Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos, los atrasados».` +
     chips([["¿Qué hay pendiente?", "resumen"], ["En imprimir", "proyectos en imprimir"], ["Atrasados", "proyectos atrasados"], ["Por cobrar", "por cobrar"]]);
 
@@ -707,7 +711,7 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     const ult = tokens(qn).pop() || "";
     const nombres = unico(todos.map((p) => p.cliente)).filter((n) => { const nn = norm(n); return nn.indexOf(qn) > -1 || (ult.length >= 2 && tokens(nn).some((t) => t.indexOf(ult) === 0)); }).slice(0, 4);
     nombres.forEach((n) => out.push(["cómo va " + n, "cómo va " + n]));
-    [["por cobrar", "por cobrar"], ["proyectos atrasados", "proyectos atrasados"], ["qué hay en imprimir", "proyectos en imprimir"], ["resumen del día", "resumen"], ["¿alcanzan las láminas?", "¿alcanzan las láminas?"], ["ventas por mes", "ventas por mes"], ["sin anticipo", "sin anticipo"], ["los que piden factura", "los que piden factura"]]
+    [["por cobrar", "por cobrar"], ["proyectos atrasados", "proyectos atrasados"], ["qué hay en imprimir", "proyectos en imprimir"], ["resumen del día", "resumen"], ["¿alcanzan las láminas?", "¿alcanzan las láminas?"], ["ventas por mes", "ventas por mes"], ["estadísticas", "estadísticas"], ["lista de precios", "lista de precios"], ["qué datos faltan", "qué datos faltan"], ["número de cliente", "en qué número de cliente vamos"], ["prompt de render de", "prompt de render de "], ["sin anticipo", "sin anticipo"], ["los que piden factura", "los que piden factura"]]
       .filter(([t]) => norm(t).split(" ").some((w) => ult.length >= 2 && w.indexOf(ult) === 0)).forEach((x) => out.push(x));
     return out.slice(0, 6);
   }
@@ -718,12 +722,99 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     return Object.keys(m).map((k) => m[k]).sort((a, b) => (a.y * 12 + a.m) - (b.y * 12 + b.m));
   }
 
+
+  /* ===================== herramientas: clientes, estadísticas, catálogo, datos faltantes, prompt de render ===================== */
+  const vendido = (p) => precioDe(p) > 0 && !esPre(p) && estatusDe(p) !== "cancelado";
+
+  function clientesResumen(todos) {
+    const m = new Map();
+    todos.forEach((p) => { const k = norm(p.cliente); if (!k) return; const o = m.get(k) || { nombre: p.cliente, n: 0 }; o.n++; m.set(k, o); });
+    const arr = Array.from(m.values());
+    const rec = arr.filter((c) => c.n > 1);
+    const ult = arr[arr.length - 1];
+    const folios = todos.filter((p) => p.codigo).length;
+    return { html: `En este Sheets hay <b>${arr.length} clientes distintos</b> en ${plural(todos.length, "pedido", "pedidos")}. ` +
+      (ult ? `El último que apareció es <b>${esc(ult.nombre)}</b>, así que el siguiente sería el cliente <b>#${arr.length + 1}</b>. ` : "") +
+      `<br>Han repetido <b>${rec.length}</b> (${arr.length ? Math.round(rec.length / arr.length * 100) : 0}%).` +
+      (datosRegistrados ? ` El sistema ha dado ${datosRegistrados} folios en total.` : "") +
+      `<div class="mut">Cuento por nombre escrito en el Sheets: si alguien aparece con dos nombres, cuenta como dos. Lo que se borró del Sheets ya no entra.</div>` + chips([["Estadísticas", "estadísticas"], ["Clientes que repiten", "clientes que repiten"]]) + entendi(["clientes distintos en el Sheets"]) };
+  }
+  let datosRegistrados = 0;
+
+  function estadisticasHTML(todos) {
+    const v = todos.filter(vendido);
+    if (!v.length) return { html: "Todavía no hay pedidos firmes con precio para sacar estadísticas." };
+    const total = v.reduce((s, p) => s + precioDe(p), 0);
+    const porCli = new Map();
+    v.forEach((p) => { const k = norm(p.cliente); const o = porCli.get(k) || { nombre: p.cliente, total: 0, n: 0 }; o.total += precioDe(p); o.n++; porCli.set(k, o); });
+    const top = Array.from(porCli.values()).sort((a, b) => b.total - a.total).slice(0, 5);
+    const rec = Array.from(porCli.values()).filter((c) => c.n > 1).sort((a, b) => b.n - a.n);
+    const pzs = v.reduce((s, p) => s + (piezasDe(p) || 0), 0);
+    const mods = topModelos(v).slice(0, 5);
+    const hojas = v.reduce((s, p) => s + (hojasDe(p) || 0), 0);
+    return { html: `<b>Estadísticas</b> <span class="mut">(pedidos firmes con precio, sin revisión ni cancelados)</span>` +
+      `<table><tbody><tr><td>Vendido</td><td><b>${fmt(total)}</b> en ${v.length} pedidos</td></tr>` +
+      `<tr><td>Ticket promedio</td><td>${fmt(total / v.length)}</td></tr>` +
+      `<tr><td>Clientes</td><td>${porCli.size} · ${rec.length} repiten</td></tr>` +
+      `<tr><td>Piezas</td><td>${pzs}${hojas ? ` · ~${Math.round(hojas)} láminas` : ""}</td></tr></tbody></table>` +
+      `<div class="sec">Mejores clientes</div><ul class="ql">` + top.map((c) => `<li><b>${esc(c.nombre)}</b> <span class="mut">${plural(c.n, "pedido", "pedidos")}</span><span class="tag">${fmt(c.total)}</span></li>`).join("") + `</ul>` +
+      (mods.length ? `<div class="sec">Modelos más pedidos</div><ul class="ql">` + mods.map((m) => `<li><b>${esc(m.modelo)}</b> <span class="mut">${plural(m.pedidos, "pedido", "pedidos")}</span><span class="tag">${m.piezas} pzs</span></li>`).join("") + `</ul>` : "") +
+      chips([["Ventas por mes", "ventas por mes"], ["Clientes que repiten", "clientes que repiten"]]) + entendi(["estadísticas generales"]) };
+  }
+
+  function recurrentesHTML(todos) {
+    const m = new Map();
+    todos.filter((p) => estatusDe(p) !== "cancelado").forEach((p) => { const k = norm(p.cliente); const o = m.get(k) || { nombre: p.cliente, n: 0, total: 0 }; o.n++; o.total += vendido(p) ? precioDe(p) : 0; m.set(k, o); });
+    const rec = Array.from(m.values()).filter((c) => c.n > 1).sort((a, b) => b.n - a.n || b.total - a.total);
+    if (!rec.length) return { html: "Nadie ha repetido todavía." };
+    return { html: `<b>${rec.length} clientes han repetido:</b><ul class="ql">` + rec.map((c) => `<li><b>${esc(c.nombre)}</b> <span class="mut">${plural(c.n, "pedido", "pedidos")}</span><span class="tag">${fmt(c.total)}</span></li>`).join("") + `</ul>` + entendi(["clientes con más de un pedido"]) };
+  }
+
+  function tablaCatalogo(core) {
+    if (!core || !core.MODELOS) return { html: "No tengo el catálogo cargado. Recarga la página." };
+    const fila = (m) => {
+      const gs = core.grosoresDeModelo(m.nombre), g = gs[0];
+      const p = (c) => { const x = core.precioCatalogo(m.nombre, g, c); return x == null ? "—" : fmt(x); };
+      return `<tr><td><b>${esc(m.nombre)}</b><div class="mut">${esc(m.medidas)}</div></td><td>${g}</td><td>${p(1)}</td><td>${p(10)}</td><td>${p(50)}</td></tr>`;
+    };
+    return { html: `<b>Precios de catálogo</b> <span class="mut">por pieza, IVA incluido, entrega estándar, una cara</span><table><thead><tr><th>Modelo</th><th>Grosor</th><th>1 pz</th><th>10 pz</th><th>50 pz</th></tr></thead><tbody>${core.MODELOS.map(fila).join("")}</tbody></table>` +
+      `<div class="mut">Para otro grosor o cantidad: «precio de 15 floor stand 3 niveles 5mm».</div>` + entendi(["lista de precios de catálogo"]) };
+  }
+
+  function escalaModelo(core, modelo) {
+    const gs = core.grosoresDeModelo(modelo);
+    const qs = [1, 5, 10, 20, 30, 50, 100];
+    return `<table><thead><tr><th>Piezas</th>${gs.map((g) => `<th>${g}</th>`).join("")}</tr></thead><tbody>` + qs.map((c) => `<tr><td>${c}</td>${gs.map((g) => { const x = core.precioCatalogo(modelo, g, c); return `<td>${x == null ? "—" : fmt(x)}</td>`; }).join("")}</tr>`).join("") + `</tbody></table>`;
+  }
+
+  function faltaCapturar(todos) {
+    const firmes = todos.filter((p) => esFirme(p) && ["entregado", "enviado"].indexOf(estatusDe(p)) < 0);
+    const lista = (f) => firmes.filter(f).map((p) => p.cliente);
+    const grupos = [
+      ["Sin fecha de entrega", lista((p) => !limpio(p.fechaLimite))],
+      ["Sin precio", lista((p) => !precioDe(p))],
+      ["Sin dato de anticipo", lista((p) => precioDe(p) && pagoPct(p) === null)],
+      ["Sin contacto registrado", lista((p) => !p.contacto)],
+      ["Sin folio", lista((p) => !p.codigo)],
+      ["Sin dato de factura", lista((p) => !limpio(p.factura))],
+    ].filter(([, l]) => l.length);
+    if (!grupos.length) return { html: "Todo lo firme tiene fecha, precio, anticipo, contacto y folio ✓" };
+    return { html: `<b>Datos que faltan</b> en ${plural(firmes.length, "pedido firme", "pedidos firmes")}:` + grupos.map(([t, l]) => `<div class="sec bad">${t} (${l.length})</div><div>${unico(l).map(esc).join(", ")}</div>`).join("") + entendi(["pedidos firmes con datos incompletos"]) };
+  }
+
+  function promptHTML(p, opts) {
+    if (!opts.herr) return { html: "Falta cargar las herramientas. Recarga la página." };
+    const t = opts.herr.promptRender(p, { core: opts.core });
+    return { html: `Prompt de render para <b>${esc(p.cliente)}</b>:` + copiable(t, "Copiar prompt") + `<div class="mut">Si ya tienes el logo, añade «Usa el logo adjunto.» al final.</div>` + entendi(["prompt de render", "cliente " + p.cliente]) };
+  }
+
   /* ===================== respuesta principal ===================== */
   function responder(pregunta, datos, opts) {
     opts = opts || {};
     const hoy = opts.hoy || new Date();
     olvidarSiViejo();
     const todos = ((datos && datos.proyectos) || []).filter(esProyectoReal);
+    datosRegistrados = (datos && datos.registrados) || 0;
     const q0 = String(pregunta || "").trim();
     let qn = norm(q0);
     if (!qn) return { html: AYUDA_HTML() };
@@ -758,9 +849,23 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
       return { html: `No encuentro ningún proyecto con el código <code>${esc(cm[0])}</code>. ¿Lo escribiste bien?` };
     }
 
+    // 1b) herramientas globales
+    if (/(numero de cliente|cuantos clientes|en que (numero de )?cliente vamos|cliente numero|clientes (distintos|tenemos|hemos tenido|llevamos)|cuantos clientes (tenemos|llevamos|hemos tenido))/.test(qn)) return clientesResumen(todos);
+    if (/(clientes? (que )?(repiten|recurrentes|repetidos|han repetido|vuelven)|quien (ha )?repetido|quienes repiten)/.test(qn)) return recurrentesHTML(todos);
+    if (/(estadisticas|\bstats\b|mejores clientes|top clientes|modelo mas (vendido|pedido)|ticket promedio|indicadores|metricas|como (nos )?va (el|la) (negocio|venta))/.test(qn)) return estadisticasHTML(todos);
+    if (/(que datos (faltan|falta)|datos que (faltan|falta)|que (faltan|falta) (capturar|llenar|registrar|anotar)|datos (faltantes|incompletos)|pedidos incompletos|que le falta al sheets|revisar (el )?sheets)/.test(qn)) return faltaCapturar(todos);
+    if (/(lista de precios|precios? del catalogo|catalogo de precios|precios de (los )?(exhibidores|displays|modelos|muebles)|cuanto cuestan (los )?(exhibidores|displays)|todos los precios)/.test(qn)) return tablaCatalogo(opts.core);
+
     // 2) precios de catálogo / medidas (solo si de verdad se puede cotizar)
     const pidePrecio = /(precio|cuesta|cuestan|cotiza|cotizar|costo|cuanto sale|cuanto salen|cuanto vale|cuanto cobr)/.test(qn);
-    if (pidePrecio) { const r = precios(q0, opts.core); if (r) return { html: r + entendi(["cotización de catálogo"]) }; }
+    if (pidePrecio) {
+      const r = precios(q0, opts.core);
+      if (r) {
+        let extra = "";
+        try { const pp = opts.core.parsearPedidoTexto(q0); if (pp.items && pp.items.length === 1 && pp.items[0].modelo !== opts.core.PERSONALIZADO && !/\d\s*x\s*\d/.test(qn)) extra = detalle(escalaModelo(opts.core, pp.items[0].modelo), "Ver precio por cantidad"); } catch (e) { /* sin escala */ }
+        return { html: r + extra + entendi(["cotización de catálogo"]) };
+      }
+    }
 
     // 3) entidades
     const filtros = leerFiltros(qn, todos, hoy);
@@ -793,6 +898,13 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
       const p = (vivosG.length ? vivosG : g.proyectos).slice().sort((a, b) => (esFirme(b) - esFirme(a)) || (saldoDe(b) - saldoDe(a)))[0];
       recordar({ cliente: p, lista: g.proyectos });
       return { html: `Borrador para <b>${esc(g.nombre)}</b> (${tipoM === "cobro" ? "cobro" : "avance"}):` + copiable(mensajeCliente(p, tipoM, hoy)) + entendi(["mensaje de " + tipoM, "cliente " + g.nombre]) };
+    }
+    if (/\bprompts?\b/.test(qn) && /\b(render|renders|diseno|exhibidor)\b/.test(qn) && clientes.length) {
+      const g = clientes[0];
+      const vivosG = g.proyectos.filter(esVivo);
+      const p = (vivosG.length ? vivosG : g.proyectos).slice().sort((a, b) => (/render/.test(estatusDe(b)) ? 1 : 0) - (/render/.test(estatusDe(a)) ? 1 : 0))[0];
+      recordar({ cliente: p, lista: g.proyectos });
+      return promptHTML(p, opts);
     }
     if (/\bventas por mes\b|\bpor mes\b.*\b(vend|ventas|ingresos)\b|\bmes por mes\b/.test(qn) && !clientes.length) {
       const vm = ventasPorMes(todos, hoy);
