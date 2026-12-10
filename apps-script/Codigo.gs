@@ -127,11 +127,13 @@ function doPost(e) {
     if (rechazo) return rechazo;
 
     switch (body.accion) {
-      case "verificarConexion": return jsonOutput({ ok: true });
+      case "verificarConexion": return jsonOutput({ ok: true, origen: origenLibro_() });
       case "crearPedido":       return crearPedido(body);
       case "buscarPedido":      return buscarPedidoPorCodigo(body.codigo);
       case "guardarCobro":      return guardarCobroEnFila(body.codigo, body.items, body.requiereFactura, body.notaNueva, body.promo);
       case "listarProyectos":   return listarProyectos();
+      case "notasLeer":         return notasLeer_();
+      case "notasGuardar":      return notasGuardar_(body.notas);
       case "inventario":        return leerPestanaLaminas();
       case "ajustarInventario":
       case "usarHojas":
@@ -929,11 +931,61 @@ function agregarNotaClickUp(taskId, nota) {
 
 // ============ LISTA DE PROYECTOS (la usan el panel y el Asistente sin IA) ============
 
+/** De qué Google Sheets está leyendo ESTE script (el asistente lo compara con el Sheets correcto y avisa si no coincide). */
+function origenLibro_() {
+  try {
+    const ss = hojaProyectos().getParent();
+    const o = { id: ss.getId(), nombre: ss.getName() };
+    try { o.dueno = DriveApp.getFileById(ss.getId()).getOwner().getEmail(); } catch (e) {}
+    return o;
+  } catch (e) { return { error: String(e) }; }
+}
+
+// ============ NOTAS DEL ASISTENTE (bloc de notas sincronizado) ============
+// Una fila por nota en la pestaña "Notas asistente" (se crea sola). Gana la versión con la fecha "u" más reciente.
+const SHEET_NOTAS = "Notas asistente";
+function hojaNotas_() {
+  const ss = hojaProyectos().getParent();
+  let sh = ss.getSheetByName(SHEET_NOTAS);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_NOTAS);
+    sh.getRange(1, 1, 1, 5).setValues([["ID", "ACTUALIZADA", "BORRADA", "JSON", "TEXTO"]]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(4, 120); sh.setColumnWidth(5, 420);
+  }
+  return sh;
+}
+function notasLeer_() {
+  try {
+    const sh = hojaNotas_(), ult = sh.getLastRow(), out = [];
+    if (ult >= 2) sh.getRange(2, 1, ult - 1, 4).getValues().forEach(function (r) { try { if (r[0]) out.push(JSON.parse(r[3])); } catch (e) {} });
+    return jsonOutput({ ok: true, notas: out });
+  } catch (err) { return jsonOutput({ ok: false, error: String(err) }); }
+}
+function notasGuardar_(notas) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    const sh = hojaNotas_(), ult = sh.getLastRow();
+    const ids = ult >= 2 ? sh.getRange(2, 1, ult - 1, 1).getValues().map(function (r) { return String(r[0]); }) : [];
+    (notas || []).slice(0, 300).forEach(function (n) {
+      if (!n || !n.id) return;
+      const id = String(n.id).slice(0, 40), json = JSON.stringify(n);
+      if (json.length > 45000) return;
+      const fila = [id, n.u || 0, n.del ? 1 : 0, json, String(n.txt || "").slice(0, 45000)];
+      const i = ids.indexOf(id);
+      if (i >= 0) sh.getRange(i + 2, 1, 1, 5).setValues([fila]); else { sh.appendRow(fila); ids.push(id); }
+    });
+    return jsonOutput({ ok: true });
+  } catch (err) { return jsonOutput({ ok: false, error: String(err) }); }
+  finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
 function listarProyectos() {
   try {
     const sheet = hojaProyectos();
     const ult = sheet.getLastRow();
-    if (ult < 2) return jsonOutput({ ok: true, proyectos: [], generado: new Date().toISOString() });
+    if (ult < 2) return jsonOutput({ ok: true, proyectos: [], generado: new Date().toISOString(), origen: origenLibro_() });
     const vals = sheet.getRange(1, 1, ult, 11).getDisplayValues();
     const precios = sheet.getRange(1, COL.PRECIO + 1, ult, 1).getValues();
     const notas = sheet.getRange(1, 1, ult, 1).getNotes();
@@ -956,7 +1008,7 @@ function listarProyectos() {
         contacto: lineaDeNota(notas[i][0], "Contacto:"), notas: lineaDeNota(notas[i][0], "Notas:"),
       });
     }
-    return jsonOutput({ ok: true, proyectos: proyectos, generado: new Date().toISOString() });
+    return jsonOutput({ ok: true, proyectos: proyectos, generado: new Date().toISOString(), origen: origenLibro_() });
   } catch (err) {
     Logger.log("ERROR listarProyectos: " + String(err));
     return jsonOutput({ ok: false, error: String(err) });

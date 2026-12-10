@@ -60,6 +60,18 @@
   const precioDe = (p) => (typeof p.precio === "number" ? p.precio : num(p.precio));
   const estatusDe = (p) => norm(p.estatus);
   const esVivo = (p) => ["entregado", "enviado", "cancelado"].indexOf(estatusDe(p)) === -1;
+  // Etapas ANTES de que el pedido sea firme: el cliente aún no aprueba el render o no ha pagado lo cotizado.
+  // No cuentan como "falta por pagar" ni como "falta por producir" (decisión de Jorge, 10 dic 2026).
+  const PRE = ["hacer render", "corregir render", "en revision"];
+  const esPre = (p) => esVivo(p) && PRE.indexOf(estatusDe(p)) > -1;
+  const esFirme = (p) => esVivo(p) && PRE.indexOf(estatusDe(p)) === -1;      // Imprimir, Repetir, Enviar…
+  const esProducir = (p) => ["imprimir", "repetir"].indexOf(estatusDe(p)) > -1; // lo que falta fabricar
+  // Semanas: empiezan en domingo. 0 = esta, 1 = la próxima, -1 = la pasada.
+  const iniSemana = (hoy) => { const d = dia0(hoy); d.setDate(d.getDate() - d.getDay()); return d; };
+  function semanaDeP(p, hoy) {
+    const f = fechaDe(p.fechaLimite, hoy); if (!f) return null;
+    return Math.floor(Math.round((dia0(f) - iniSemana(hoy)) / 86400000) / 7);
+  }
   // % pagado: null = no hay dato ("N/A" o vacío; pasa en los pedidos viejos).
   function pagoPct(p) {
     const s = String(p.pagado == null ? "" : p.pagado).trim();
@@ -76,6 +88,7 @@
     if (pc === null) return esVivo(p) ? pr : 0;
     return Math.max(0, pr * (1 - pc / 100));
   }
+  const saldoFirme = (p) => (esFirme(p) ? saldoDe(p) : 0);
   const liquidado = (p) => { const pc = pagoPct(p); return pc === null ? (!esVivo(p) && precioDe(p) > 0) : pc >= 100; };
   function piezasDe(p) { return (String(p.cantidad || "").replace(/\d+\s*\/\s*\d+/g, "").match(/\d+/g) || []).reduce((s, n) => s + parseInt(n, 10), 0); }
   function hojasDe(p) {
@@ -112,13 +125,13 @@
     "render revision cancelado cancelados factura facturas telefono whatsapp contacto estatus status fecha entrega entregas precio costo cotiza cotizar " +
     "laminas lamina inventario stock modelos modelo piezas hojas anticipo pagado pagados pago pagaron semana hoy manana urgente resumen ventas total " +
     "floor stand pop display box arbol isla navidad escalonado repisas separadores pegboard counter personalizado ganchos compacto cenefa mega nivel niveles " +
-    "cuanto cuantos cuantas cuales como cuando esos esas ellos hola gracias ayuda").split(" "));
+    "producir fabricar proxima pasada siguiente cuanto cuantos cuantas cuales como cuando esos esas ellos hola gracias ayuda").split(" "));
   const MODELOS_CLAVE = ["arbol", "isla", "navidad", "floor stand", "pop display", "display box", "display con separadores", "escalonado", "repisas", "separadores", "pegboard", "counter", "personalizado", "ganchos", "compacto", "cosmetic", "cenefa", "mega"];
   const GENERICAS = new Set(["tienda", "tiendas", "display", "floor", "stand", "pop", "box", "super", "mini", "grupo", "casa", "dulces", "farmacia", "salsa", "salsas", "carne", "seca", "productos", "natural", "naturales", "store", "mix", "sweets", "don", "dona", "del", "mama", "papa"]);
   // Palabras que se corrigen si vienen mal escritas.
   const VOCAB = ("pendientes pendiente atrasados atrasado retrasado vencidos entregados entregado imprimir imprimiendo factura facturas telefono whatsapp proyectos proyecto pedidos " +
     "laminas inventario cotizar cotiza estatus urgente resumen modelos vendidos anticipo pagados adeudo contacto piezas cobrar enviado enviados enviar revision cancelado " +
-    "proximos proximo ventas vendimos alcanzan faltan semana manana personalizado escalonado separadores floor stand display compacto").split(" ");
+    "proximos proximo proxima siguiente ventas vendimos alcanzan faltan semana manana personalizado escalonado separadores floor stand display compacto").split(" ");
 
   function corregir(qn, clientToks) {
     return qn.split(" ").map((t) => {
@@ -198,12 +211,23 @@
     return completos.length ? completos : parciales;
   }
   function leerFiltros(qn, proyectos, hoy) {
-    const f = { estatus: [], vivos: false, porCobrar: false, pagados: false, sinAnticipo: false, factura: null, atrasados: false, rango: null, mes: null, modelo: null, grosor: null, sinCotizar: false, descr: [] };
+    const f = { estatus: [], vivos: false, porCobrar: false, pagados: false, sinAnticipo: false, factura: null, atrasados: false, rango: null, mes: null, modelo: null, grosor: null, sinCotizar: false, producir: false, semana: null, conRevision: false, global: false, descr: [] };
     const qt = tokens(qn);
     const vistos = {}; proyectos.forEach((p) => { const s = estatusDe(p); if (s) vistos[s] = true; });
     f.estatus = estatusEnPregunta(qt, Object.keys(vistos));
+    // "incluyendo los de revisión": no es un filtro de estatus, es una instrucción de conteo
+    if (/(incluy\w+|contando|tambien|mas los|con los|junto con).{0,25}(revision|render)/.test(qn)) { f.conRevision = true; f.estatus = f.estatus.filter((s) => PRE.indexOf(s) === -1); }
+    else if (f.estatus.some((s) => PRE.indexOf(s) > -1)) f.conRevision = true;   // si los pide por nombre, sí los cuenta
+    if (f.conRevision) f.descr.push("contando los de revisión/render");
     if (f.estatus.length) f.descr.push("estatus " + f.estatus.join(" / "));
-    const por = /(por cobrar|cobrar|\bdebe\b|\bdeben\b|\bdebo\b|adeudo|saldo|sin pagar|falta(?:n)? (?:de )?pag|pendiente(?:s)? de (?:pago|cobro)|restante|\bdeuda|con deuda|les falta pagar|no han liquidado|sin liquidar)/.test(qn);
+    if (/(todo lo pendiente|todos los pendientes|todos los proyectos pendientes|todas las semanas|sin importar la semana|panorama completo|resumen general|todo lo que esta en curso|todo lo que sigue vivo)/.test(qn)) f.global = true;
+    if (/(por producir|falta(?:n)? (?:por )?(?:producir|fabricar|imprimir)|sin producir|produccion pendiente|por fabricar|en produccion|que falta producir)/.test(qn)) { f.producir = true; f.vivos = true; f.descr.push("por producir (Imprimir y Repetir)"); }
+    let sem = null;
+    if (/(proxima semana|siguiente semana|semana que viene|semana proxima)/.test(qn)) sem = 1;
+    else if (/(semana pasada|semana anterior|la semana que paso)/.test(qn)) sem = -1;
+    else if (/(esta semana|semana actual|de la semana|en la semana|semanal|\bla semana\b)/.test(qn)) sem = 0;
+    if (sem !== null) { f.semana = sem; f.descr.push(sem === 0 ? "esta semana y lo atrasado" : sem === 1 ? "próxima semana" : "semana pasada"); if (sem >= 0) f.vivos = true; }
+    const por = /(por cobrar|por pagar|pagos pendientes|cobrar|\bdebe\b|\bdeben\b|\bdebo\b|adeudo|saldo|sin pagar|falta(?:n)? (?:de |por )?pag|pendiente(?:s)? de (?:pago|cobro)|restante|\bdeuda|con deuda|les falta pagar|no han liquidado|sin liquidar)/.test(qn);
     if (por) { f.porCobrar = true; f.descr.push("con saldo pendiente"); }
     if (/(sin anticipo|no han pagado|no pagaron|sin pago|no han dado anticipo)/.test(qn)) { f.sinAnticipo = true; f.descr.push("sin anticipo"); }
     else if (/\b(pagado|pagados|liquidado|liquidados|pagaron|ya pagaron)\b/.test(qn) && !por) { f.pagados = true; f.descr.push("pagados al 100%"); }
@@ -214,7 +238,7 @@
     if (/(atrasad|vencid|retrasad|ya pasaron|pasada de fecha|fuera de fecha)/.test(qn)) { f.atrasados = true; f.vivos = true; f.descr.push("atrasados"); }
     else if (/\bmanana\b/.test(qn)) { f.rango = [1, 1]; f.vivos = true; f.descr.push("entrega mañana"); }
     else if (/\bhoy\b/.test(qn) && /(entrega|entregan|entregar|vence|toca|salen|sale|para hoy)/.test(qn)) { f.rango = [0, 0]; f.vivos = true; f.descr.push("entrega hoy"); }
-    else if (/(proxim|esta semana|siguientes? dias|por vencer|esta por vencer|en estos dias|esta por entregarse|proximas entregas)/.test(qn) && !/proximo mes/.test(qn)) { f.rango = [0, 7]; f.vivos = true; f.descr.push("próximos 7 días"); }
+    else if (sem === null && /(proxim|siguientes? dias|por vencer|esta por vencer|en estos dias|esta por entregarse|proximas entregas)/.test(qn) && !/proximo mes/.test(qn)) { f.rango = [0, 7]; f.vivos = true; f.descr.push("próximos 7 días"); }
     const mes = qt.find((m) => MESES[m] !== undefined);
     if (mes) { f.mes = MESES[mes]; f.descr.push("entrega en " + MESES_TXT[f.mes]); }
     else if (/(mes pasado)/.test(qn)) { f.mes = (hoy.getMonth() + 11) % 12; f.descr.push("entrega en " + MESES_TXT[f.mes]); }
@@ -226,17 +250,19 @@
     if (g) { f.grosor = g[1]; f.descr.push("grosor " + g[1] + " mm"); }
     return f;
   }
-  const hayFiltros = (f) => !!(f.estatus.length || f.vivos || f.porCobrar || f.pagados || f.sinAnticipo || f.factura !== null || f.atrasados || f.rango || f.mes !== null || f.modelo || f.grosor || f.sinCotizar);
+  const hayFiltros = (f) => !!(f.estatus.length || f.vivos || f.porCobrar || f.pagados || f.sinAnticipo || f.factura !== null || f.atrasados || f.rango || f.mes !== null || f.modelo || f.grosor || f.sinCotizar || f.producir || f.semana !== null);
 
   function aplicar(proyectos, f, hoy) {
     return proyectos.filter((p) => {
       if (f.estatus.length && f.estatus.indexOf(estatusDe(p)) === -1) return false;
       if (f.vivos && !esVivo(p)) return false;
-      if (f.porCobrar && !(precioDe(p) > 0 && saldoDe(p) > 0 && esVivo(p))) return false;
+      if (f.porCobrar && !(precioDe(p) > 0 && saldoDe(p) > 0 && (f.conRevision ? esVivo(p) : esFirme(p)))) return false;
       if (f.pagados && !(liquidado(p))) return false;
-      if (f.sinAnticipo && !(esVivo(p) && precioDe(p) > 0 && (pagoPct(p) === null || pagoPct(p) === 0))) return false;
+      if (f.sinAnticipo && !((f.conRevision ? esVivo(p) : esFirme(p)) && precioDe(p) > 0 && (pagoPct(p) === null || pagoPct(p) === 0))) return false;
       if (f.factura !== null && (norm(p.factura) === "si") !== f.factura) return false;
       if (f.sinCotizar && !(esVivo(p) && !precioDe(p))) return false;
+      if (f.producir && !esProducir(p)) return false;
+      if (f.semana !== null) { const sp = semanaDeP(p, hoy); if (sp === null || (f.semana === 0 ? sp > 0 : sp !== f.semana)) return false; }   // «esta semana» incluye lo atrasado que sigue vivo
       const d = diasPara(p, hoy);
       if (f.atrasados && !(d !== null && d < 0)) return false;
       if (f.rango && !(d !== null && d >= f.rango[0] && d <= f.rango[1])) return false;
@@ -256,6 +282,7 @@
 
   function pagoTxt(p) {
     const pr = precioDe(p); if (!pr) return "sin cotizar";
+    if (esPre(p)) return "cotizado · aún sin aprobar";
     const pc = pagoPct(p);
     if (pc === null) return esVivo(p) ? "sin anticipo registrado" : "entregado ✓";
     return pc >= 100 ? "pagado ✓" : "debe " + fmt(saldoDe(p));
@@ -263,7 +290,7 @@
   function frase(lista, hoy) {
     if (!lista.length) return "";
     const n = lista.length;
-    const porCobrar = lista.filter(esVivo).reduce((s, p) => s + saldoDe(p), 0);
+    const porCobrar = lista.reduce((s, p) => s + saldoFirme(p), 0);
     let t = elige(["Son ", "Tienes ", "Hay "]) + `<b>${plural(n, "proyecto", "proyectos")}</b>`;
     if (n <= 3) t += ": " + unico(lista.map((p) => p.cliente)).map((c) => `<b>${esc(c)}</b>`).join(", ").replace(/, ([^,]*)$/, " y $1");
     t += ".";
@@ -289,7 +316,7 @@
   }
   function resumen(lista) {
     const total = lista.reduce((s, p) => s + precioDe(p), 0);
-    const porCobrar = lista.filter(esVivo).reduce((s, p) => s + saldoDe(p), 0);
+    const porCobrar = lista.reduce((s, p) => s + saldoFirme(p), 0);
     const sinCot = lista.filter((p) => !precioDe(p)).length;
     return `<b>${lista.length}</b> proyecto${lista.length === 1 ? "" : "s"} · total <b>${fmt(total)}</b> · por cobrar <b>${fmt(porCobrar)}</b>` + (sinCot ? ` · ${sinCot} sin cotizar` : "");
   }
@@ -315,7 +342,8 @@
     if (limpio(p.fechaLimite)) t += `, entrega el ${esc(p.fechaLimite)}`;
     t += ".";
     const pr = precioDe(p);
-    if (pr) { const pc = pagoPct(p); t += pc === null ? (esVivo(p) ? " Aún no hay anticipo registrado." : "") : pc >= 100 ? " Ya pagó todo ✓" : ` Pagó ${pc}% y debe <b>${fmt(saldoDe(p))}</b>.`; }
+    if (pr && esPre(p)) t += ` Cotizado en ${fmt(pr)}; todavía no es pedido firme (no cuenta como por cobrar).`;
+    else if (pr) { const pc = pagoPct(p); t += pc === null ? (esVivo(p) ? " Aún no hay anticipo registrado." : "") : pc >= 100 ? " Ya pagó todo ✓" : ` Pagó ${pc}% y debe <b>${fmt(saldoDe(p))}</b>.`; }
     else t += " Aún no está cotizado.";
     return t;
   }
@@ -421,6 +449,7 @@
     switch (campo) {
       case "dinero":
         if (!pr) return `${nom}${tag} todavía no está cotizado.`;
+        if (esPre(p)) return `${nom}${tag} está en <b>${esc(p.estatus)}</b>: cotizado en ${fmt(pr)}, pero aún no es pedido firme, así que no cuenta como por cobrar.`;
         if (liquidado(p)) return pc === null ? `${nom}${tag}: ${fmt(pr)}, ya entregado; no hay % de pago anotado, lo tomo como liquidado.` : `${nom}${tag} ya pagó todo (${fmt(pr)}) ✓`;
         if (pc === null) return `${nom}${tag}: ${fmt(pr)} y todavía no hay anticipo registrado, debe <b>${fmt(pr)}</b>.`;
         return `${nom}${tag} lleva <b>${pc}%</b> de ${fmt(pr)}; te debe <b>${fmt(saldoDe(p))}</b>.`;
@@ -459,6 +488,69 @@
 Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos, los atrasados».` +
     chips([["¿Qué hay pendiente?", "resumen"], ["En imprimir", "proyectos en imprimir"], ["Atrasados", "proyectos atrasados"], ["Por cobrar", "por cobrar"]]);
 
+  /* ===================== la semana (estructura + texto) ===================== */
+  const byFecha = (hoy) => (a, b) => (fechaDe(a.fechaLimite, hoy) || 0) - (fechaDe(b.fechaLimite, hoy) || 0);
+  function tipoCorto(p) {
+    const t = limpio(p.tipo).replace(/Personalizado \(([^)]*)\)/g, "Pers. $1").replace(/\s*\+\s*Envío/i, "").replace(/\s+/g, " ");
+    return t.length > 46 ? t.slice(0, 44) + "…" : t;
+  }
+  function pagoCorto(p) {
+    const pr = precioDe(p); if (!pr) return "sin cotizar";
+    const pc = pagoPct(p);
+    if (pc !== null && pc >= 100) return "pagado ✓";
+    return pc === null || pc === 0 ? "sin anticipo · " + fmt(pr) : "debe " + fmt(saldoDe(p));
+  }
+  // Todo lo que la pantalla y el chat necesitan saber de una semana (off: 0 esta, 1 próxima, -1 pasada).
+  function semana(datos, hoy, off) {
+    off = off || 0; hoy = hoy || new Date();
+    const todos = ((datos && datos.proyectos) || []).filter(esProyectoReal);
+    const ini = iniSemana(hoy); ini.setDate(ini.getDate() + off * 7);
+    const fin = new Date(ini); fin.setDate(ini.getDate() + 6);
+    const hoy0 = dia0(hoy), firmes = todos.filter(esFirme);
+    const fe = (p) => { const f = fechaDe(p.fechaLimite, hoy); return f ? dia0(f) : null; };
+    const atrasados = off === 0 ? firmes.filter((p) => { const f = fe(p); return f && f < hoy0; }).sort(byFecha(hoy)) : [];
+    const dias = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(ini); d.setDate(ini.getDate() + i);
+      const items = firmes.filter((p) => { const f = fe(p); return f && +f === +d && !(off === 0 && d < hoy0); });
+      dias.push({ fecha: d, nombre: DIAS_TXT[d.getDay()], num: d.getDate(), mes: MESES_TXT[d.getMonth()], esHoy: +d === +hoy0, pasado: d < hoy0, items });
+    }
+    // lo "de la semana": las fechas de esa semana (y, en la actual, también lo que ya venía atrasado)
+    const delPeriodo = firmes.filter((p) => { const f = fe(p); return f && (off === 0 ? f <= fin : (f >= ini && f <= fin)); });
+    const sinFecha = firmes.filter((p) => !fe(p));
+    const prod = todos.filter((p) => esFirme(p) && esProducir(p));
+    const pre = todos.filter(esPre);
+    return {
+      off, ini, fin, hoy: hoy0, atrasados, dias, sinFecha,
+      pre: { render: pre.filter((p) => estatusDe(p) === "hacer render"), correccion: pre.filter((p) => estatusDe(p) === "corregir render"), revision: pre.filter((p) => estatusDe(p) === "en revision"),
+             cotizado: pre.reduce((s, p) => s + precioDe(p), 0) },
+      kpi: {
+        semProducir: delPeriodo.filter(esProducir).length, semEnviar: delPeriodo.filter((p) => estatusDe(p) === "enviar").length,
+        semCobrar: delPeriodo.reduce((s, p) => s + saldoDe(p), 0), semTotal: delPeriodo.length, atrasados: atrasados.length,
+        producir: prod.length, producirPzs: prod.reduce((s, p) => s + piezasDe(p), 0), producirHojas: Math.round(prod.reduce((s, p) => s + hojasDe(p), 0) * 10) / 10,
+        porCobrar: firmes.reduce((s, p) => s + saldoDe(p), 0), porCobrarN: firmes.filter((p) => saldoDe(p) > 0).length,
+      },
+    };
+  }
+  const rangoTxt = (a, b) => a.getMonth() === b.getMonth() ? `${a.getDate()} al ${b.getDate()} de ${MESES_TXT[b.getMonth()]}` : `${a.getDate()} de ${MESES_TXT[a.getMonth()]} al ${b.getDate()} de ${MESES_TXT[b.getMonth()]}`;
+  const liProy = (p, extra) => `<li><b>${esc(p.cliente)}</b> <span class="mut">${esc(tipoCorto(p))} · ${esc(p.estatus)}${extra ? " · " + esc(extra) : ""}</span> <span class="tag">${esc(pagoCorto(p))}</span></li>`;
+  function pendientesSemana(todos, hoy, off) {
+    const S = semana({ proyectos: todos }, hoy, off), K = S.kpi;
+    const tit = off === 0 ? "Esta semana" : off === 1 ? "La próxima semana" : off === -1 ? "La semana pasada" : "Semana";
+    let h = `<b>${tit}</b> · del ${rangoTxt(S.ini, S.fin)}` + (off === 0 ? ` · hoy ${DIAS_TXT[hoy.getDay()]} ${hoy.getDate()}` : "") + "<br>";
+    const hay = S.atrasados.length || S.dias.some((d) => d.items.length);
+    if (!hay) h += off === 0 ? "No hay nada pendiente con fecha en esta semana. 👌" : "No hay entregas con fecha en esa semana todavía.";
+    if (S.atrasados.length) h += `<div class="sec bad">⚠ Atrasados (${S.atrasados.length})</div><ul class="ql">` + S.atrasados.map((p) => liProy(p, "era el " + limpio(p.fechaLimite))).join("") + "</ul>";
+    S.dias.forEach((d) => { if (!d.items.length) return; h += `<div class="sec">${d.esHoy ? "Hoy · " : ""}${d.nombre} ${d.num} (${d.items.length})</div><ul class="ql">` + d.items.map((p) => liProy(p)).join("") + "</ul>"; });
+    if (hay) h += `<div class="mut">Por producir: <b>${K.semProducir}</b> · por enviar: <b>${K.semEnviar}</b> · por cobrar de estos pedidos: <b>${fmt(K.semCobrar)}</b></div>`;
+    const nr = S.pre.render.length, nc = S.pre.correccion.length, nv = S.pre.revision.length;
+    if (nr + nc + nv) h += `<div class="mut">No los cuento (aún no son pedido firme): ${[nr ? plural(nr, "por hacer render", "por hacer render") : "", nc ? plural(nc, "por corregir render", "por corregir render") : "", nv ? `${nv} en revisión (${fmt(S.pre.cotizado)} cotizados)` : ""].filter(Boolean).join(" · ")}.</div>`;
+    recordar({ lista: S.atrasados.concat.apply(S.atrasados, S.dias.map((d) => d.items)) });
+    const cs = off === 0 ? [["Próxima semana", "pendientes de la próxima semana"]] : [["Esta semana", "pendientes de esta semana"]];
+    cs.push(["¿Quién falta por pagar?", "quién falta por pagar"], ["¿Qué falta por producir?", "qué falta por producir"], ["Todo lo pendiente", "todo lo pendiente"]);
+    return { html: h + entendi([tit.toLowerCase() + " (dom–sáb)", "solo pedidos firmes: Imprimir, Repetir, Enviar"]) + chips(cs) };
+  }
+
   function resumenGeneral(proyectos, hoy) {
     const vivos = proyectos.filter(esVivo);
     const dias = DIAS_TXT[hoy.getDay()] + " " + hoy.getDate() + " de " + MESES_TXT[hoy.getMonth()];
@@ -469,12 +561,13 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     const claves = Object.keys(porEst).sort((a, b) => { const ia = ORDEN.indexOf(norm(a)), ib = ORDEN.indexOf(norm(b)); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || porEst[b] - porEst[a]; });
     const atras = vivos.map((p) => ({ p, d: diasPara(p, hoy) })).filter((x) => x.d !== null && x.d < 0).sort((a, b) => a.d - b.d);
     const prox = vivos.map((p) => ({ p, d: diasPara(p, hoy) })).filter((x) => x.d !== null && x.d >= 0 && x.d <= 7).sort((a, b) => a.d - b.d);
-    const cobrar = vivos.reduce((s, p) => s + saldoDe(p), 0);
+    const cobrar = vivos.reduce((s, p) => s + saldoFirme(p), 0);
     const sinCot = vivos.filter((p) => !precioDe(p) && ["hacer render", "corregir render", "en revision"].indexOf(estatusDe(p)) === -1).length;
     let h = `<b>${plural(vivos.length, "proyecto en curso", "proyectos en curso")}</b> (${dias}).<br>` + claves.map((k) => `• ${esc(k)}: <b>${porEst[k]}</b>`).join("<br>");
     if (atras.length) h += `<br>⚠ <b>${plural(atras.length, "atrasado", "atrasados")}</b>: ` + atras.slice(0, 3).map((x) => `${esc(x.p.cliente)} (${esc(x.p.fechaLimite)})`).join(", ") + (atras.length > 3 ? `… y ${atras.length - 3} más` : "");
     if (prox.length) h += `<br>📅 Próximos 7 días: ` + prox.slice(0, 3).map((x) => `${esc(x.p.cliente)} (${esc(x.p.fechaLimite)})`).join(", ") + (prox.length > 3 ? `… y ${prox.length - 3} más` : "");
-    if (cobrar > 0) h += `<br>💰 Por cobrar: <b>${fmt(cobrar)}</b>`;
+    if (cobrar > 0) h += `<br>💰 Por cobrar (pedidos firmes): <b>${fmt(cobrar)}</b>`;
+    if (vivos.some(esPre)) h += `<div class="mut">En revisión y render no cuentan como por cobrar ni por producir.</div>`;
     if (sinCot) h += `<br>📝 ${plural(sinCot, "pedido sin cotizar", "pedidos sin cotizar")}`;
     const cs = claves.slice(0, 3).map((k) => ["Ver " + k, "proyectos en " + k]);
     if (atras.length) cs.push(["Atrasados", "proyectos atrasados"]);
@@ -483,8 +576,10 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     return { html: h + chips(cs) };
   }
 
+  const listaQuien = (arr, val, max) => arr.length ? `<ul class="ql">` + arr.slice(0, max).map((p) => `<li><b>${esc(p.cliente)}</b> <span class="mut">${esc(tipoCorto(p))}</span> <span class="tag">${esc(val(p))}</span></li>`).join("") + `</ul>` + (arr.length > max ? `<div class="mut">…y ${arr.length - max} más.</div>` : "") : "";
   function listaRespuesta(lista, f, qn, hoy, base) {
     const ent = f.descr.slice();
+    const sal = (p) => (f.conRevision ? (esVivo(p) ? saldoDe(p) : 0) : saldoFirme(p));
     if (!lista.length) {
       recordar({ lista: [] });
       return { html: elige(["Nada por ahí", "No hay ninguno", "Cero"]) + ` (${esc(f.descr.join(" · ") || "con eso")}). 👌` + entendi(ent) };
@@ -495,24 +590,31 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     else if (/cuant[oa]s? (hojas|laminas)|laminas (ocupan|necesit|requier|llevan|usan)|hojas (ocupan|necesit|requier|llevan|usan)/.test(qn)) { const h = lista.reduce((s, p) => s + hojasDe(p), 0); lead = h ? `Esos ${plural(lista.length, "proyecto", "proyectos")} ocupan unas <b>${(Math.round(h * 10) / 10)}</b> hojas.` : `Son ${plural(lista.length, "proyecto", "proyectos")}, pero ninguno tiene hojas calculadas todavía en el Sheets.`; }
     else if (/\bcuant[oa]s\b/.test(qn) && !/\bcuanto\b/.test(qn)) lead = `Hay <b>${plural(lista.length, "proyecto", "proyectos")}</b>${f.descr.length ? " (" + esc(f.descr.join(", ")) + ")" : ""}.`;
     else if ((f.porCobrar || f.sinAnticipo) && !/\bcuanto\b/.test(qn) && !f.estatus.length) {
-      const deb = lista.filter(esVivo).slice().sort((a, b) => saldoDe(b) - saldoDe(a));
-      lead = `Faltan por cobrar <b>${fmt(deb.reduce((s, p) => s + saldoDe(p), 0))}</b> en ${plural(lista.length, "proyecto", "proyectos")}.` + (deb.length ? ` El que más debe es <b>${esc(deb[0].cliente)}</b> (${fmt(saldoDe(deb[0]))}).` : "");
+      const deb = lista.filter((p) => sal(p) > 0).slice().sort((a, b) => sal(b) - sal(a));
+      lead = `Faltan por cobrar <b>${fmt(deb.reduce((s, p) => s + sal(p), 0))}</b> en ${plural(lista.length, "proyecto", "proyectos")}.` + (deb.length ? ` El que más debe es <b>${esc(deb[0].cliente)}</b> (${fmt(sal(deb[0]))}).` : "");
     }
     else if (/\bcuanto\b/.test(qn) && (f.porCobrar || f.sinAnticipo || /(deben|debe|cobrar|saldo|adeudo)/.test(qn))) {
-      const tot = lista.filter(esVivo).reduce((s, p) => s + saldoDe(p), 0);
+      const tot = lista.reduce((s, p) => s + sal(p), 0);
       lead = `Faltan por cobrar <b>${fmt(tot)}</b>, repartidos en ${plural(lista.length, "proyecto", "proyectos")}.`;
     } else if (/\bcuanto\b/.test(qn)) lead = `Suman <b>${fmt(lista.reduce((s, p) => s + precioDe(p), 0))}</b> en ${plural(lista.length, "proyecto", "proyectos")}.`;
+    else if (f.producir) { const pz = lista.reduce((s, p) => s + piezasDe(p), 0), h = lista.reduce((s, p) => s + hojasDe(p), 0); lead = `Faltan por producir <b>${plural(lista.length, "proyecto", "proyectos")}</b> (${pz} piezas${h ? ", ~" + (Math.round(h * 10) / 10) + " hojas" : ""}).`; }
     else lead = frase(lista, hoy);
+    let quien = "";
+    if ((f.porCobrar || f.sinAnticipo) && !/cuant[oa]s? (piezas|hojas)/.test(qn)) quien = listaQuien(lista.filter((p) => sal(p) > 0).sort((a, b) => sal(b) - sal(a)), (p) => "debe " + fmt(sal(p)), 12);
+    else if (f.producir) quien = listaQuien(lista.slice().sort(byFecha(hoy)), (p) => (limpio(p.fechaLimite) || "sin fecha") + " · " + plural(piezasDe(p), "pz", "pzs"), 14);
+    const excl = (f.porCobrar || f.sinAnticipo || f.producir) && !f.conRevision ? (base || []).filter(esPre) : [];
+    const notaExcl = excl.length ? `<div class="mut">No cuento ${excl.length} en revisión/render (${fmt(excl.reduce((s, p) => s + precioDe(p), 0))} cotizados): aún no son pedido firme.</div>` : "";
     const nota = f.mes !== null ? `<div class="mut">El mes se toma de la <b>fecha de entrega</b> (el Sheets no guarda la fecha en que se hizo el pedido).</div>` : "";
     recordar({ lista });
     const cs = [];
     if (lista.length > 1) { cs.push(["¿Cuánto suman?", "cuánto suman esos"]); if (!f.atrasados) cs.push(["De esos, los atrasados", "de esos los atrasados"]); if (!f.porCobrar) cs.push(["De esos, los que deben", "de esos los que tienen saldo"]); cs.push(["El más urgente", "de esos el más urgente"]); }
-    return { html: lead + detalle(`<div class="mut">${esc(f.descr.join(" · "))}</div>${resumen(lista)}${tabla(lista)}${nota}`, "Ver lista") + entendi(ent) + chips(cs) };
+    if (excl.length) cs.push(["Incluir revisión", qn + " incluyendo revisión"]);
+    return { html: lead + quien + notaExcl + detalle(`<div class="mut">${esc(f.descr.join(" · "))}</div>${resumen(lista)}${tabla(lista)}${nota}`, "Ver tabla") + entendi(ent) + chips(cs) };
   }
 
   function ranking(lista, tipo, hoy, ent) {
     let ord, tit, val;
-    if (tipo === "saldo") { lista = lista.filter((p) => esVivo(p) && saldoDe(p) > 0); ord = (a, b) => saldoDe(b) - saldoDe(a); tit = "los que más deben"; val = (p) => fmt(saldoDe(p)); }
+    if (tipo === "saldo") { lista = lista.filter((p) => esFirme(p) && saldoDe(p) > 0); ord = (a, b) => saldoDe(b) - saldoDe(a); tit = "los que más deben"; val = (p) => fmt(saldoDe(p)); }
     else if (tipo === "precio") { ord = (a, b) => precioDe(b) - precioDe(a); tit = "los pedidos más grandes"; val = (p) => fmt(precioDe(p)); }
     else if (tipo === "piezas") { ord = (a, b) => piezasDe(b) - piezasDe(a); tit = "los pedidos con más piezas"; val = (p) => piezasDe(p) + " pzs"; }
     else { lista = lista.filter((p) => esVivo(p) && diasPara(p, hoy) !== null); ord = (a, b) => diasPara(a, hoy) - diasPara(b, hoy); tit = "los más urgentes"; val = (p) => { const d = diasPara(p, hoy); return (d < 0 ? "hace " + (-d) + " d ⚠" : d === 0 ? "hoy" : "en " + d + " d") + " · " + (limpio(p.fechaLimite)); }; }
@@ -556,6 +658,7 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     const ped = limpio(p.tipo) || "pedido";
     const saldo = saldoDe(p), pr = precioDe(p);
     if (tipo === "cobro") {
+      if (esPre(p)) return `Hola ${nombre}, te escribe Jorge de Joart Digital. ¿Pudiste revisar el render de tu pedido (${ped})? En cuanto lo apruebes te paso los datos para el anticipo y arrancamos.\nJorge Gama`;
       if (!pr) return `Hola ${nombre}, te escribe Jorge de Joart Digital. Tu pedido (${ped}) todavía no tiene cotización; ¿te la preparo con las cantidades finales?`;
       if (saldo <= 0) return `Hola ${nombre}, te escribe Jorge de Joart Digital. Tu pedido (${ped}) ya está liquidado. ¡Gracias!`;
       const pc = pagoPct(p);
@@ -581,14 +684,16 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     const cobrarPostEntrega = todos.filter((p) => !esVivo(p) && estatusDe(p) !== "cancelado" && precioDe(p) > 0 && pagoPct(p) !== null && saldoDe(p) > 1);
     if (cobrarPostEntrega.length) out.push({ nivel: "media", texto: `<b>${fmt(cobrarPostEntrega.reduce((s, p) => s + saldoDe(p), 0))}</b> pendientes en ${plural(cobrarPostEntrega.length, "pedido ya enviado/entregado", "pedidos ya enviados/entregados")}`, q: "cuánto me deben los enviados" });
     const dup = {};
-    vivos.forEach((p) => { const k = norm(p.cliente) + "|" + norm(p.tipo); (dup[k] = dup[k] || []).push(p); });
+    vivos.filter(esFirme).forEach((p) => { const k = norm(p.cliente) + "|" + norm(p.tipo); (dup[k] = dup[k] || []).push(p); });
     const dups = Object.keys(dup).filter((k) => dup[k].length > 1);
     if (dups.length) out.push({ nivel: "media", texto: `Posible pedido duplicado: ${dups.slice(0, 3).map((k) => esc(dup[k][0].cliente)).join(", ")}`, q: "cómo va " + dup[dups[0]][0].cliente });
     const inv = (datos && datos.inventario) || [];
     const faltan = inv.filter((i) => i.enCola > i.laminas);
     if (faltan.length) out.push({ nivel: "alta", texto: `No alcanzan las láminas de <b>${faltan.map((i) => esc(i.grosor)).join(" y ")}</b>`, q: "¿alcanzan las láminas?" });
-    const cobrar = vivos.reduce((s, p) => s + saldoDe(p), 0);
-    if (cobrar > 0) out.push({ nivel: "info", texto: `Por cobrar en curso: <b>${fmt(cobrar)}</b>`, q: "por cobrar" });
+    const cobrar = vivos.reduce((s, p) => s + saldoFirme(p), 0);
+    if (cobrar > 0) out.push({ nivel: "info", texto: `Por cobrar (pedidos firmes): <b>${fmt(cobrar)}</b>`, q: "por cobrar" });
+    const sem = semana(datos, hoy, 0);
+    out.push({ nivel: "info", texto: `Esta semana: <b>${plural(sem.kpi.semProducir, "por producir", "por producir")}</b> · <b>${sem.kpi.semEnviar}</b> por enviar`, q: "pendientes" });
     const orden = { alta: 0, media: 1, info: 2 };
     return out.sort((a, b) => orden[a.nivel] - orden[b.nivel]);
   }
@@ -635,11 +740,14 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     if (/(quien eres|como te llamas|eres una ia|eres humano|eres inteligencia|usas ia|que eres)/.test(qn)) return { html: "Soy el asistente de Joart Core. No uso inteligencia artificial: leo tu Sheets y lo ordeno con reglas, por eso respondo al instante. Si no entiendo algo, te lo digo en vez de adivinar." };
     if (/(que (dia|fecha) es|a cuanto estamos|que hora es)/.test(qn)) return { html: `Hoy es ${DIAS_TXT[hoy.getDay()]} ${hoy.getDate()} de ${MESES_TXT[hoy.getMonth()]} de ${hoy.getFullYear()}.` };
 
+    const mnota = q0.match(/^\s*(?:anota(?:me)?|apunta(?:me)?|recuerdame|recuérdame|agrega(?:me)? a (?:mis )?(?:notas|pendientes)|nota|apuntar)\s*[:\-]?\s+(.{2,300})$/i);
+    if (mnota) return { html: `Anotado ✓ <span class="mut">«${esc(mnota[1].trim())}»</span>` + chips([["Ver mis notas", "__notas"]]), nota: mnota[1].trim() };
+
     const idx = indexarClientes(todos);
     qn = corregir(qn, idx.todosToks);
     SINONIMOS.forEach(([re, rep]) => { qn = qn.replace(re, rep); });
-    if (/^(resumen|pendientes?|que hay pendiente|novedades|panorama)$/.test(qn) || /(como vamos|como estamos|como esta todo|que tenemos pendiente|que hay pendiente|que hay que hacer|que hago hoy|que toca hoy|que hay para hoy|que tengo que hacer|estado general|resumen (del dia|general|de hoy)|dame un resumen|que sigue\b)/.test(qn)) {
-      if (!estatusEnPregunta(tokens(qn), unico(todos.map(estatusDe).filter(Boolean))).length) return resumenGeneral(todos, hoy);
+    if (/^(resumen|pendientes?|que hay pendiente|novedades|panorama)$/.test(qn) || /(como vamos|como estamos|como esta todo|que tenemos pendiente|que hay pendiente|que hay que hacer|que hago hoy|que toca hoy|que hay para hoy|que tengo que hacer|estado general|resumen (del dia|de hoy)|dame un resumen|que sigue\b)/.test(qn)) {
+      if (!estatusEnPregunta(tokens(qn), unico(todos.map(estatusDe).filter(Boolean))).length && !/(todo|todos|todas|general|completo)/.test(qn)) return pendientesSemana(todos, hoy, 0);
     }
 
     // 1) código de seguimiento
@@ -665,6 +773,12 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     }
     const campos = camposPedidos(qn);
 
+    // "pendientes" a secas = SOLO la semana (y lo atrasado). Para todo, hay que pedirlo ("todo lo pendiente").
+    const hablaPend = /\b(pendiente|pendientes|que toca|por hacer|que hay que hacer|que tenemos|que sigue|agenda|entregas|que entregamos|que se entrega|que sale|que salen)\b/.test(qn);
+    const sinOtro = !filtros.estatus.length && !filtros.porCobrar && !filtros.producir && !filtros.sinAnticipo && !filtros.pagados && filtros.factura === null && !filtros.atrasados && filtros.mes === null && !filtros.modelo && !filtros.grosor && !filtros.sinCotizar && !filtros.rango;
+    if (filtros.global && !clientes.length && sinOtro) return resumenGeneral(todos, hoy);
+    if ((hablaPend || filtros.semana !== null) && !clientes.length && sinOtro && !/\b(cuanto|cuantos|cuantas|suman)\b/.test(qn)) return pendientesSemana(todos, hoy, filtros.semana === null ? 0 : filtros.semana);
+
     // 3a) inventario / láminas (solo si no hablan de un cliente ni de una lista)
     const pideLaminas = /\b(lamina|laminas|inventario|stock)\b/.test(qn) || (/\b(hoja|hojas)\b/.test(qn) && /(alcanz|quedan|tenemos|tengo|hay|faltan|sobran|comprar|surtir)/.test(qn));
     if (pideLaminas && !clientes.length && !hayFiltros(filtros)) return { html: inventarioHTML(datos || {}) };
@@ -676,7 +790,7 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
       const tipoM = /\b(avance|estatus|como va|actualiza\w*|seguimiento)\b/.test(qn) && !/\b(cobro|cobrar|pago|pagar|saldo|anticipo|debe)\b/.test(qn) ? "avance" : "cobro";
       const g = clientes[0];
       const vivosG = g.proyectos.filter(esVivo);
-      const p = (vivosG.length ? vivosG : g.proyectos).slice().sort((a, b) => saldoDe(b) - saldoDe(a))[0];
+      const p = (vivosG.length ? vivosG : g.proyectos).slice().sort((a, b) => (esFirme(b) - esFirme(a)) || (saldoDe(b) - saldoDe(a)))[0];
       recordar({ cliente: p, lista: g.proyectos });
       return { html: `Borrador para <b>${esc(g.nombre)}</b> (${tipoM === "cobro" ? "cobro" : "avance"}):` + copiable(mensajeCliente(p, tipoM, hoy)) + entendi(["mensaje de " + tipoM, "cliente " + g.nombre]) };
     }
@@ -796,7 +910,7 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
       chips([["¿Qué hay pendiente?", "resumen"], ["Atrasados", "proyectos atrasados"], ["Por cobrar", "por cobrar"], ["¿Qué puedo preguntar?", "ayuda"]]) };
   }
 
-  const Motor = { responder, norm, insights, sugerir, mensajeCliente, fraseClave, AYUDA: AYUDA_HTML(), reset: () => { ctx.cliente = null; ctx.lista = null; ctx.t = 0; } };
+  const Motor = { responder, semana, norm, esFirme, esPre, saldoFirme, saldoDe, precioDe, pagoPct, esVivo, tipoCorto, pagoCorto, fmt, fechaDe, iniSemana, piezasDe, hojasDe, insights, sugerir, mensajeCliente, fraseClave, AYUDA: AYUDA_HTML(), reset: () => { ctx.cliente = null; ctx.lista = null; ctx.t = 0; } };
   if (typeof module !== "undefined" && module.exports) module.exports = Motor;
   else root.Motor = Motor;
 })(typeof window !== "undefined" ? window : globalThis);

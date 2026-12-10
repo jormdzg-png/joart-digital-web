@@ -23,7 +23,8 @@ espera("mensaje de avance de Café Myrna", /Borrador.*Myrna/);
 espera("ventas por mes", /Ventas por mes.*noviembre 2026/);
 espera("el de los tatuajes", /Ink Balm/);
 espera("tattoo", /Ink Balm/);
-espera("resumen", /en curso/);
+espera("resumen", /Esta semana.*Wingman/);
+espera("todo lo pendiente", /en curso/);
 const ins = Motor.insights(datos, hoy).map((i) => i.texto.replace(/<[^>]+>/g, ""));
 console.log(ins);
 if (!ins.some((t) => /atrasado/.test(t)) || !ins.some((t) => /duplicado/.test(t)) || !ins.some((t) => /láminas/.test(t)) || !ins.some((t) => /sin anticipo/.test(t))) { fallos++; console.log("FALLA insights"); }
