@@ -1,0 +1,51 @@
+const T = require("../asistente-tareas.js");
+let fallos = 0;
+const eq = (n, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) { fallos++; console.log("FALLA:", n, "\n  obtuve:", JSON.stringify(a), "\n  esperaba:", JSON.stringify(b)); } else console.log("ok:", n); };
+const HOY = "2026-12-11";            // viernes
+const h = T.deIso(HOY);
+
+eq("día de la semana de la prueba", T.DIAS3[h.getDay()], "vie");
+eq("leer línea con color y día", (({ texto, color, dia, hecha, casilla }) => ({ texto, color, dia, hecha, casilla }))(T.leerLinea("☐ Llamar a Ana #rojo @2026-12-14", h)), { texto: "Llamar a Ana", color: "rojo", dia: "2026-12-14", hecha: false, casilla: true });
+eq("@lun resuelve al próximo lunes", T.leerLinea("☐ x @lun", h).dia, "2026-12-14");
+eq("@vie hoy viernes = hoy", T.leerLinea("☐ x @vie", h).dia, "2026-12-11");
+eq("@mañana", T.leerLinea("☐ x @mañana", h).dia, "2026-12-12");
+eq("normalizar texto fija la fecha", T.normalizarTexto("T\n☐ a @mañana\n☐ b @sab", h), "T\n☐ a @2026-12-12\n☐ b @2026-12-12");
+eq("poner color conserva sangría", T.ponerColor("  ☐ Pagar luz", "azul", h), "  ☐ Pagar luz #azul");
+eq("cambiar color no duplica", T.ponerColor("☐ Pagar luz #azul @2026-12-12", "verde", h), "☐ Pagar luz #verde @2026-12-12");
+eq("quitar color", T.ponerColor("☐ Pagar luz #azul", null, h), "☐ Pagar luz");
+eq("poner día", T.ponerDia("☐ Pagar luz #azul", "2026-12-15", h), "☐ Pagar luz #azul @2026-12-15");
+eq("quitar día", T.ponerDia("☐ Pagar luz @2026-12-15", null, h), "☐ Pagar luz");
+eq("alternar hecha ida y vuelta", T.alternarHecha(T.alternarHecha("☐ a #rojo", h), h), "☐ a #rojo");
+eq("alternar hecha", T.alternarHecha("☐ a #rojo", h), "☑ a #rojo");
+eq("viñeta sin etiquetas no es tarea", T.tareasDeTexto("Título\n• viñeta\n☐ tarea", h).map((t) => t.texto), ["tarea"]);
+eq("viñeta con etiqueta sí es tarea", T.tareasDeTexto("Título\n• viñeta #rojo", h).length, 1);
+eq("el título no cuenta", T.tareasDeTexto("☐ Título raro\n☐ b", h).map((t) => t.texto), ["b"]);
+
+const tareas = T.tareasDeTexto("Semana\n☐ a @2026-12-09 #rojo\n☑ b @2026-12-09\n☐ c @2026-12-11\n☐ d @2026-12-12 #verde\n☐ e\n☐ f @2026-12-11 #rojo", h).map((t, i) => Object.assign(t, { orden: i }));
+const g = T.agruparPorDia(tareas, HOY);
+eq("atrasadas (solo sin hacer)", g.atrasadas.map((t) => t.texto), ["a"]);
+eq("hechas viejas se quedan en su día", (g.dias["2026-12-09"] || []).map((t) => t.texto), ["b"]);
+eq("hoy conserva el orden escrito", g.dias["2026-12-11"].map((t) => t.texto), ["c", "f"]);
+eq("sin día", g.sinDia.map((t) => t.texto), ["e"]);
+const gc = T.agruparPorColor(tareas, HOY);
+eq("por color rojo", gc.rojo.map((t) => t.texto), ["a", "f"]);
+eq("sin color", gc._.map((t) => t.texto), ["c", "e", "b"]);
+eq("progreso", T.progreso(tareas), { total: 6, hechas: 1, pct: 17 });
+eq("cola de enfoque: atrasado primero, luego hoy", T.colaEnfoque(tareas, HOY).map((t) => t.texto), ["a", "c", "f"]);
+
+const r = (x) => { const o = T.leerRapido(x, h); return { texto: o.texto, color: o.color, dia: o.dia }; };
+eq("rápido: mañana + #color", r("llamar a Ana mañana #rojo"), { texto: "llamar a Ana", color: "rojo", dia: "2026-12-12" });
+eq("rápido: hoy", r("pagar luz hoy"), { texto: "pagar luz", color: null, dia: "2026-12-11" });
+eq("rápido: el lunes", r("entregar render el lunes"), { texto: "entregar render", color: null, dia: "2026-12-14" });
+eq("rápido: viernes siendo viernes salta una semana", r("junta viernes"), { texto: "junta", color: null, dia: "2026-12-18" });
+eq("rápido: pasado mañana", r("comprar coroplast pasado mañana en azul"), { texto: "comprar coroplast", color: "azul", dia: "2026-12-13" });
+eq("rápido: en 3 días", r("cobrar saldo en 3 días"), { texto: "cobrar saldo", color: null, dia: "2026-12-14" });
+eq("rápido: el 20", r("pagar renta el 20"), { texto: "pagar renta", color: null, dia: "2026-12-20" });
+eq("rápido: el 5 ya pasó → mes siguiente", r("llamar al banco el 5"), { texto: "llamar al banco", color: null, dia: "2027-01-05" });
+eq("rápido: 'verde' suelto no es color", r("comprar limones verde"), { texto: "comprar limones verde", color: null, dia: null });
+eq("rápido: sin nada", r("revisar inventario"), { texto: "revisar inventario", color: null, dia: null });
+eq("línea nueva", T.lineaNueva("revisar", "verde", "2026-12-12"), "☐ revisar #verde @2026-12-12");
+eq("día corto", [T.diaCorto("2026-12-11", HOY), T.diaCorto("2026-12-12", HOY), T.diaCorto("2026-12-10", HOY), T.diaCorto("2026-12-18", HOY)], ["hoy", "mañana", "ayer", "vie 18 dic"]);
+eq("tira de 7 días", T.tiraSemana(HOY, 7).map((d) => d.wd + d.n).join(" "), "vie11 sab12 dom13 lun14 mar15 mie16 jue17");
+eq("paleta: cada color con forma distinta", new Set(T.COLORES.map((c) => c.glifo)).size, T.COLORES.length);
+console.log(fallos ? "FALLAS: " + fallos : "0 FALLA");

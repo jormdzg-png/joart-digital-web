@@ -15,3 +15,6 @@
 **Código compartido:** `joart-core.js` (precios, modelos, fórmula de personalizados con niveles/escalones/separadores, lectura de pedidos dictados). `vendor/` trae Three.js.
 
 Backend: Google Apps Script (no está en este repo; localiza cada pedido por su código, no por número de fila). Los estatus y pagos se llevan en el Sheet, no en el panel.
+
+### Notas con tareas (asistente)
+Las tareas viven dentro del texto de la nota (`☐ llamar a Ana #rojo @2026-12-14`), así que el Sheets no cambia. Vistas: Notas, Por día, Por color y Enfoque (una tarea a la vez con temporizador visual). Lógica en `asistente-tareas.js`; pruebas con `node tests/tareas.test.js`.
