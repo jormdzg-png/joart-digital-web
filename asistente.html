@@ -371,12 +371,18 @@ let datos = { proyectos:[], inventario:[], ultimoConteo:"" }, origen = null, car
 let alias = ls.get(K.alias, {}), historial = ls.get(K.hist, []), hPos = historial.length;
 let vistaSem = 0;   // 0 esta semana, 1 próxima, -1 pasada
 
+/* Pedidos cerrados a mano (siguen como «Imprimir» en el Sheets, pero ya terminaron): el asistente los toma como entregados y pagados. */
+const CERRADOS = ["el sonora", "don rolando"];
+function aplicarCerrados(lista){
+  const n = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+  return (lista || []).map((x) => CERRADOS.indexOf(n(x.cliente)) > -1 ? Object.assign(x, { estatus:"Entregado", pagado:"100%" }) : x);
+}
 function guardarCache(){ ls.set(K.cache, { t:cargadoEn, origenId: origen && origen.id || null, datos }); }
 (function cargarCache(){
   const c = ls.get(K.cache, null);
   if(!c || !c.datos || !c.datos.proyectos) return;
   if(c.origenId && c.origenId !== SHEET_ID_OK) return;       // copia de otro Sheets: se ignora
-  datos = c.datos; cargadoEn = c.t || 0; origen = c.origenId ? { id:c.origenId } : null;
+  datos = c.datos; datos.proyectos = aplicarCerrados(datos.proyectos); cargadoEn = c.t || 0; origen = c.origenId ? { id:c.origenId } : null;
 })();
 
 /* ===================== conexión ===================== */
@@ -405,7 +411,7 @@ function cargarDatos(forzar){
     try{
       const [p, i] = await Promise.all([llamar("listarProyectos"), llamar("inventario").catch(() => ({ ok:false }))]);
       if(!p.ok) throw new Error(p.error || "error");
-      datos.proyectos = (p.proyectos || []).map((x, n) => Object.assign(x, { _id:n }));
+      datos.proyectos = aplicarCerrados(p.proyectos).map((x, n) => Object.assign(x, { _id:n }));
       if(i && i.ok){ datos.inventario = i.inventario || []; datos.ultimoConteo = i.ultimoConteo || ""; }
       datos.registrados = p.registrados || 0;
       origen = p.origen && p.origen.id ? p.origen : (p.origen && p.origen.error ? { error:p.origen.error } : null);
