@@ -240,6 +240,8 @@ form.comp:focus-within{border-color:var(--terra);}
   #btnPal kbd{display:none;} #btnPal{font-size:0;} #btnPal::before{content:"⌕";font-size:17px;}
   .hello{font-size:19px;}
 }
+/* dentro del panel (iframe): sin logo ni título ni botón de volver */
+html.embed .logo,html.embed .ttl,html.embed header>a.ibtn{display:none;} html.embed header{padding-top:8px;}
 @media (prefers-reduced-motion:reduce){ *{transition:none !important;} }
 </style>
 </head>
@@ -286,7 +288,7 @@ form.comp:focus-within{border-color:var(--terra);}
       <div class="ht" id="ht-paquete"><div class="grid2">
         <div class="panel"><h3>Datos del envío</h3>
           <div class="fgrid">
-            <div class="full"><label for="pPed">Proyecto</label><select id="pPed"></select></div>
+            <div class="full"><label for="pPed">Proyecto (en Imprimir)</label><select id="pPed"></select></div>
             <div><label for="pNombre">Nombre</label><input id="pNombre" autocomplete="off"></div>
             <div><label for="pTel">Teléfono</label><input id="pTel" inputmode="tel" autocomplete="off"></div>
             <div class="full"><label for="pDir">Dirección (pégala aquí)</label><textarea id="pDir" placeholder="Calle, número, colonia, ciudad, CP…"></textarea></div>
@@ -300,7 +302,7 @@ form.comp:focus-within{border-color:var(--terra);}
 
       <div class="ht" id="ht-render"><div class="grid2">
         <div class="panel"><h3>Prompt de render</h3>
-          <div class="fgrid"><div class="full"><label for="rPed">Proyecto</label><select id="rPed"></select></div></div>
+          <div class="fgrid"><div class="full"><label for="rPed">Proyecto (en Hacer render o Corregir render)</label><select id="rPed"></select></div></div>
           <p style="margin:12px 0 0"><label><input type="checkbox" id="rLogo"> Hay logo adjunto</label></p>
           <p style="margin:6px 0 0"><label><input type="checkbox" id="rNotas"> Incluir las notas del pedido como contexto de la marca</label></p>
         </div>
@@ -810,13 +812,13 @@ document.addEventListener("keydown", (e) => {
 let herTab = "factura", csf = null;
 const Hh = window.Herr;
 const limpioT = (v) => { const t = String(v == null ? "" : v).trim(); return /^(n\s*\/?\s*a|-|—)?$/i.test(t) ? "" : t; };
-function proyectosElegibles(){
-  return datos.proyectos.filter((p) => p.cliente && limpioT(p.tipo) && limpioT(p.estatus))
+function proyectosElegibles(filtro){
+  return datos.proyectos.filter((p) => p.cliente && limpioT(p.tipo) && limpioT(p.estatus) && (!filtro || filtro(M.norm(p.estatus))))
     .slice().sort((a, b) => ((M.esVivo(b) ? 1 : 0) - (M.esVivo(a) ? 1 : 0)) || (b._id - a._id));
 }
-function llenarSelectProy(sel, vacio){
-  const val = sel.value;
-  sel.innerHTML = `<option value="">${vacio}</option>` + proyectosElegibles().map((p) => `<option value="${p._id}">${esc(p.cliente)} · ${esc(M.tipoCorto(p))} · ${esc(p.estatus)}</option>`).join("");
+function llenarSelectProy(sel, vacio, filtro){
+  const val = sel.value, lista = proyectosElegibles(filtro);
+  sel.innerHTML = `<option value="">${lista.length || !filtro ? vacio : "— no hay proyectos en este estatus —"}</option>` + lista.map((p) => `<option value="${p._id}">${esc(p.cliente)} · ${esc(M.tipoCorto(p))} · ${esc(p.estatus)}</option>`).join("");
   if(val && sel.querySelector(`option[value="${val}"]`)) sel.value = val;
 }
 const proyDe = (sel) => datos.proyectos.find((p) => String(p._id) === String(sel.value));
@@ -829,7 +831,7 @@ document.addEventListener("click", (e) => { const b = e.target.closest("[data-cp
 function pintarHerr(){
   document.querySelectorAll("#herTabs button").forEach((b) => b.classList.toggle("on", b.dataset.ht === herTab));
   document.querySelectorAll(".ht").forEach((el) => el.classList.toggle("on", el.id === "ht-" + herTab));
-  llenarSelectProy($("fPed"), "— ninguno —"); llenarSelectProy($("pPed"), "— elige un proyecto —"); llenarSelectProy($("rPed"), "— elige un proyecto —");
+  llenarSelectProy($("fPed"), "— ninguno —"); llenarSelectProy($("pPed"), "— elige un proyecto en Imprimir —", (e) => e === "imprimir"); llenarSelectProy($("rPed"), "— elige un proyecto en Hacer render o Corregir render —", (e) => e === "hacer render" || e === "corregir render");
   if(!$("fReg").options.length) llenarRegimenes(null);
   pintarFactura(); pintarPaquete(); pintarRender();
 }
@@ -948,7 +950,14 @@ pintarPaqRows();
 
 /* ===================== arranque ===================== */
 function pintarTodo(){ pintarConexion(); if(vista === "hoy") pintarHoy(); else if(vista === "semana") pintarSemana(); }
-document.documentElement.setAttribute("data-tema", ls.get(K.tema, "oscuro"));
+const EMBED = (() => { try{ return new URLSearchParams(location.search).get("embed") === "1" && window.parent !== window; }catch(e){ return false; } })();
+if(EMBED){ document.documentElement.classList.add("embed"); K.tema = "joart_asist_tema_embed"; }   // dentro del panel (fondo crema) arranca en claro
+document.documentElement.setAttribute("data-tema", ls.get(K.tema, EMBED ? "claro" : "oscuro"));
+document.addEventListener("click", (e) => {
+  const a = e.target.closest('a[href^="panel.html?abrir="]'); if(!a || !EMBED) return;
+  e.preventDefault(); const c = decodeURIComponent(a.getAttribute("href").split("abrir=")[1] || "");
+  window.parent.postMessage({ joart:"abrir", codigo:c }, location.origin);
+});
 pintarNav(); pintarQS(); pintarConexion();
 const v0 = ls.get(K.vista, "hoy"); ir(VISTAS.some((x) => x[0] === v0) ? v0 : "hoy");
 mensajeInicial();

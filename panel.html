@@ -58,6 +58,7 @@
   .tab{ flex:1; background:none; border:none; color:var(--mute); padding:13px 6px; font:600 11.5px var(--mono); letter-spacing:.16em; cursor:pointer; position:relative; text-transform:uppercase; }
   .tab::after{ content:""; position:absolute; left:18%; right:18%; bottom:4px; height:2px; background:var(--terra); box-shadow:0 0 12px var(--terra); transform:scaleX(0); transition:transform .25s; }
   .tab.on{ color:var(--sand); } .tab.on::after{ transform:scaleX(1); }
+  #asistenteFrame{ display:block; width:100%; height:calc(100dvh - 112px); min-height:480px; border:1px solid var(--line); border-radius:12px; background:var(--bg); }
   .pane{ display:none; } .pane.on{ display:block; animation:entra .35s ease both; }
   @keyframes entra{ from{ opacity:0; transform:translateY(8px); } }
 
@@ -346,6 +347,7 @@
     <button class="tab on" data-tab="nuevo" id="tab-nuevo" role="tab" aria-selected="true" aria-controls="pane-nuevo">Nuevo</button>
     <button class="tab" data-tab="proyectos" id="tab-proyectos" role="tab" aria-selected="false" aria-controls="pane-proyectos" tabindex="-1">Proyectos</button>
     <button class="tab" data-tab="produccion" id="tab-produccion" role="tab" aria-selected="false" aria-controls="pane-produccion" tabindex="-1">Producción</button>
+    <button class="tab" data-tab="asistente" id="tab-asistente" role="tab" aria-selected="false" aria-controls="pane-asistente" tabindex="-1">Asistente</button>
     <button class="tab" data-tab="mas" id="tab-mas" role="tab" aria-selected="false" aria-controls="pane-mas" tabindex="-1">Más</button>
   </div>
 
@@ -413,11 +415,16 @@
     <div id="prodVacia">Elige un pedido</div>
   </section>
 
+  <!-- ============ ASISTENTE (asistente.html dentro del panel; se carga al abrir la pestaña) ============ -->
+  <section class="pane" id="pane-asistente" role="tabpanel" aria-labelledby="tab-asistente">
+    <iframe id="asistenteFrame" title="Asistente" loading="lazy" allow="clipboard-write"></iframe>
+  </section>
+
   <!-- ============ MÁS ============ -->
   <section class="pane" id="pane-mas" role="tabpanel" aria-labelledby="tab-mas">
     <div class="hud">
       <div class="lbl">Herramientas</div>
-      <a class="btn" href="asistente.html">🤖 Asistente</a>
+      <a class="btn" href="asistente.html">🤖 Asistente en pantalla completa</a>
       <a class="btn" href="video-render.html">🎬 Video del render y link de aprobar</a>
       <a class="btn" href="mi-pedido.html" target="_blank" rel="noopener">👁 Mi pedido · lo que ve el cliente</a>
     </div>
@@ -1251,8 +1258,15 @@ function abrirTab(t){
     document.querySelectorAll(".pane").forEach(x => x.classList.toggle("on", x.id === "pane-" + t));
     $("dock").hidden = !(t === "nuevo" && $("doneBox").hidden); window.scrollTo(0, 0);
   });
+  if(t === "asistente"){ const fr = $("asistenteFrame"); if(!fr.getAttribute("src")) fr.setAttribute("src", "asistente.html?embed=1"); }
   if(t === "proyectos") cargarLista(); if(t === "produccion") cargarProduccion(); if(t === "mas") cargarLaminas();
 }
+// El asistente (iframe) pide abrir la ficha de un pedido en Proyectos
+window.addEventListener("message", (e) => {
+  if(e.origin !== location.origin || !e.data || e.data.joart !== "abrir") return;
+  const cod = String(e.data.codigo || ""); if(!/^JD-[A-Z0-9]+$/i.test(cod)) return;
+  abrirTab("proyectos"); abrirProyecto(cod, "");
+});
 // Transición de vista (donde el navegador la ofrece; sin ella, cambio directo)
 function vt(fn){
   if(document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches){ try{ document.startViewTransition(fn); return; }catch(e){} }
