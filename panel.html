@@ -733,6 +733,7 @@ function fechaCliente(txt, estatus){
   if(["enviar","enviado","entregado","cancelado"].includes(normNom(estatus))) return "";   // ya terminado
   const dias = diasDe(txt); if(dias === null) return "";
   const h = new Date(), d = new Date(h.getFullYear(), h.getMonth(), h.getDate() + dias);
+  if(d <= new Date(2026, 11, 15)) return "";   // puesta al corriente del 14-15 dic: esas metas no dan la fecha del cliente
   for(let n = 0; n < COLCHON; ){
     d.setDate(d.getDate() + 1);
     const mmdd = String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");

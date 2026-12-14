@@ -181,6 +181,7 @@ function fechaCliente(t){
   const hoy = new Date();
   let d = new Date(hoy.getFullYear(), mes, +m[1]);
   if((d - hoy) / 86400000 < -200) d.setFullYear(d.getFullYear() + 1);
+  if(d <= new Date(2026, 11, 15)) return "";   // puesta al corriente del 14-15 dic: mejor sin fecha que una equivocada
   for(let n = 0; n < 3; ){
     d.setDate(d.getDate() + 1);
     const fer = (d.getMonth() === 11 && d.getDate() === 25) || (d.getMonth() === 0 && d.getDate() === 1);
