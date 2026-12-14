@@ -729,8 +729,9 @@ function diasDe(txt){
 }
 // La FECHA LÍMITE del Sheets es la meta interna: la del cliente es 3 días hábiles después.
 const COLCHON = 3, FERIADOS = ["12-25", "01-01"];
-function fechaCliente(txt, estatus){
+function fechaCliente(txt, estatus, fija){
   if(["enviar","enviado","entregado","cancelado"].includes(normNom(estatus))) return "";   // ya terminado
+  if(fija) return fija;   // columna L del Sheets
   const dias = diasDe(txt); if(dias === null) return "";
   const h = new Date(), d = new Date(h.getFullYear(), h.getMonth(), h.getDate() + dias);
   for(let n = 0; n < COLCHON; ){
@@ -747,7 +748,7 @@ const SKEL = (n) => `<div class="skel" role="status"><span class="sr">Cargando�
 function armarLista(proyectos){
   todosProyectos = proyectos || [];
   // En la lista del panel solo van los pedidos con código (los que se pueden abrir); el Asistente busca en todos.
-  listaCache = todosProyectos.filter(p => p.codigo).map(p => ({ nombre: p.cliente, codigo: p.codigo, estatus: p.estatus, repetido: p.repetido, fecha: p.fechaLimite, dias: diasDe(p.fechaLimite) }));
+  listaCache = todosProyectos.filter(p => p.codigo).map(p => ({ nombre: p.cliente, codigo: p.codigo, estatus: p.estatus, repetido: p.repetido, fecha: p.fechaLimite, fija: p.fechaCliente, dias: diasDe(p.fechaLimite) }));
 }
 async function cargarLista(){
   const box = $("pLista");
@@ -783,7 +784,7 @@ function pintarLista(){
     if(t.dias === 1) return `<span class="bdg ambar">Mañana</span>`;
     return `<span class="bdg">${esc(t.fecha)}</span>`;
   };
-  const fila = (t) => `<button type="button" class="proj${entregado(t) ? " old" : ""}" data-cod="${esc(t.codigo || "")}" data-nom="${esc(t.nombre || "")}"><span>${esc(t.nombre || "(sin nombre)")}<small>${esc(t.codigo || "sin código")}${t.estatus ? " · " + esc(t.estatus) : ""}${t.codigo && cuentaCod[t.codigo] > 1 ? " · ⚠ código repetido" : ""}</small>${fechaCliente(t.fecha, t.estatus) ? `<small>Meta ${esc(t.fecha)} · Cliente ${esc(fechaCliente(t.fecha, t.estatus))}</small>` : ""}</span><span class="der">${badge(t)}<span class="go-arrow">›</span></span></button>`;
+  const fila = (t) => `<button type="button" class="proj${entregado(t) ? " old" : ""}" data-cod="${esc(t.codigo || "")}" data-nom="${esc(t.nombre || "")}"><span>${esc(t.nombre || "(sin nombre)")}<small>${esc(t.codigo || "sin código")}${t.estatus ? " · " + esc(t.estatus) : ""}${t.codigo && cuentaCod[t.codigo] > 1 ? " · ⚠ código repetido" : ""}</small>${fechaCliente(t.fecha, t.estatus, t.fija) ? `<small>Meta ${esc(t.fecha)} · Cliente ${esc(fechaCliente(t.fecha, t.estatus, t.fija))}</small>` : ""}</span><span class="der">${badge(t)}<span class="go-arrow">›</span></span></button>`;
   if(!listaCache.length){ box.textContent = "Aún no hay proyectos."; return; }
   const refrescar = `<button type="button" class="link" id="pRefrescar">Actualizar</button>`;
   const vivos = listaCache.filter(t => !entregado(t) && coincide(t));
@@ -856,9 +857,10 @@ async function abrirProyecto(cod, nombreEsperado){
     cot = null; pintarFicha();
   }catch(e){ console.error(e); falla("No se pudo conectar."); }
 }
+const fijaDe = (cod) => (listaCache.find(x => x.codigo === cod) || {}).fija;
 function fechasFicha(cod){
   const t = listaCache.find(x => x.codigo === cod); if(!t || !t.fecha) return "";
-  const c = fechaCliente(t.fecha, t.estatus);
+  const c = fechaCliente(t.fecha, t.estatus, t.fija);
   return `<div class="hint">Fecha límite ${esc(t.fecha)}${c ? ` · <b>Cliente ${esc(c)}</b>` : ""}</div>`;
 }
 function pintarFicha(){
@@ -981,7 +983,7 @@ function pintarProdDet(it){
   $("prodDetalle").innerHTML = `<button type="button" class="back" id="prodVolver">‹ Producción</button>
     <div class="hud">
       <div class="ficha-code">${esc(it.folio)}</div><h2 class="ficha-name">${esc(it.negocio)}</h2>
-      <div class="hint">${esc(it.cantidad)} · ${esc(it.tipo)}${it.fechaTxt ? " · límite " + esc(it.fechaTxt) : ""}${it.estado !== "listo" && it.estado !== "enviado" && fechaCliente(it.fechaTxt, "") ? " · cliente " + esc(fechaCliente(it.fechaTxt, "")) : ""}</div>
+      <div class="hint">${esc(it.cantidad)} · ${esc(it.tipo)}${it.fechaTxt ? " · límite " + esc(it.fechaTxt) : ""}${it.estado !== "listo" && it.estado !== "enviado" && fechaCliente(it.fechaTxt, "", fijaDe(it.folio)) ? " · cliente " + esc(fechaCliente(it.fechaTxt, "", fijaDe(it.folio))) : ""}</div>
       <div class="split"><div>Avance<strong>${it.hechos}/${it.total}</strong></div><div>Pago<strong${warn ? ' style="color:var(--ambar)"' : ""}>${esc(it.pagado || "—")}</strong></div><div>${lab3}<strong${due ? ` style="color:${due.c}"` : ""}>${due ? esc(due.t) : "—"}</strong></div></div>
       ${it.incidencias ? `<div class="box err" style="white-space:pre-line">${it.alerta ? "⚠ " : ""}${esc(it.incidencias)}</div>` : ""}
       ${warn ? `<div class="box warn">Ya está listo, pero el pago va en ${esc(it.pagado)}. No se entrega hasta el 100%.</div>` : ""}

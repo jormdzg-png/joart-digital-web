@@ -245,7 +245,7 @@ function pintar(data, avanzo){
   $("heroTexto").textContent = m.x;
   { const bt = $("burstTxt"); bt.textContent = BURSTS[etapa] || BURSTS[0]; bt.setAttribute("textLength", String(Math.min(66, bt.textContent.length * 14))); bt.setAttribute("lengthAdjust", "spacingAndGlyphs"); }
   $("heroDet").textContent = "";
-  const eta = data.fechaEstimada && etapa < 5 ? fechaCliente(data.fechaEstimada) : "";   // terminado: ya no se muestra fecha
+  const eta = data.fechaEstimada && etapa < 5 ? (data.fechaCliente ? fechaEs(data.fechaCliente) : fechaCliente(data.fechaEstimada)) : "";   // terminado: ya no se muestra fecha
   if(eta){ $("etaTxt").textContent = eta; $("etaBox").hidden = false; } else { $("etaBox").hidden = true; }
 
   const acc = $("acciones"); acc.innerHTML = "";
