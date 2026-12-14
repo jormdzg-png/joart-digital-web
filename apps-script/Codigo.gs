@@ -191,12 +191,10 @@ function doGet(e) {
     let fecha = String(sh.getRange(loc.fila, COL.FECHA_LIMITE + 1).getDisplayValue() || "").trim();
     if (!fecha || /^n\/?a$/i.test(fecha)) fecha = null;
 
-    const fechaFija = String(sh.getRange(loc.fila, 12).getDisplayValue() || "").trim();   // columna L "FECHA CLIENTE"
-
     // "extras" (botón de aprobar render, recompra) usan el mismo criterio de antes.
     const estInterno = clave === "en revision" ? "en revisión cliente" : clave;
     return jsonOutput(Object.assign({
-      ok: true, cliente: datos.cliente, estatus: estatusPublico, fechaEstimada: fecha, fechaCliente: fechaFija || null,
+      ok: true, cliente: datos.cliente, estatus: estatusPublico, fechaEstimada: fecha,
     }, extrasSeguimientoPublico(codigo, datos, estInterno)));
   } catch (err) {
     Logger.log("ERROR doGet: " + String(err));
@@ -992,7 +990,7 @@ function listarProyectos() {
     const sheet = hojaProyectos();
     const ult = sheet.getLastRow();
     if (ult < 2) return jsonOutput({ ok: true, proyectos: [], generado: new Date().toISOString(), origen: origenLibro_(), registrados: totalRegistrados_() });
-    const vals = sheet.getRange(1, 1, ult, 12).getDisplayValues();
+    const vals = sheet.getRange(1, 1, ult, 11).getDisplayValues();
     const precios = sheet.getRange(1, COL.PRECIO + 1, ult, 1).getValues();
     const notas = sheet.getRange(1, 1, ult, 1).getNotes();
 
@@ -1011,7 +1009,6 @@ function listarProyectos() {
         precio: parseFloat(precios[i][0]) || 0, grosor: r[COL.GROSOR], factura: r[COL.FACTURA],
         estatus: r[COL.ESTATUS], fechaLimite: r[COL.FECHA_LIMITE], pagado: r[COL.PAGADO],
         zona: r[COL.ZONA],
-        fechaCliente: r[11],   // columna L: solo si la fecha del cliente no es meta + 3 días hábiles
         contacto: lineaDeNota(notas[i][0], "Contacto:"), notas: lineaDeNota(notas[i][0], "Notas:"),
       });
     }
