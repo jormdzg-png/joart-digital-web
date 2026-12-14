@@ -657,6 +657,17 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
   }
 
   // Mensajes listos para mandar por WhatsApp (plantillas, sin IA).
+  // La FECHA LÍMITE del Sheets es la meta interna: al cliente se le dice 3 días hábiles después.
+  function fechaParaCliente(txt, hoy) {
+    const d = fechaDe(txt, hoy); if (!d) return "";
+    if (d < new Date(2026, 11, 16)) return "";   // puesta al corriente del 14-15 dic: mejor sin fecha
+    for (let n = 0; n < 3; ) {
+      d.setDate(d.getDate() + 1);
+      const fer = (d.getMonth() === 11 && d.getDate() === 25) || (d.getMonth() === 0 && d.getDate() === 1);
+      if (d.getDay() !== 0 && d.getDay() !== 6 && !fer) n++;
+    }
+    return `${d.getDate()} de ${Object.keys(MESES).find((k) => MESES[k] === d.getMonth())}`;
+  }
   function mensajeCliente(p, tipo, hoy) {
     const nombre = String(p.cliente || "").trim();
     const ped = limpio(p.tipo) || "pedido";
@@ -670,7 +681,7 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     }
     const e = estatusDe(p);
     const frase = e === "imprimir" ? "ya está en producción" : e === "enviar" ? "ya está listo para enviarse" : e === "enviado" ? "ya va en camino" : e === "entregado" ? "ya fue entregado" : /render/.test(e) ? "está en la etapa de diseño del render" : e === "en revision" ? "está esperando tu aprobación" : "va en proceso";
-    const f = limpio(p.fechaLimite);
+    const f = fechaParaCliente(p.fechaLimite, hoy || new Date());
     return `Hola ${nombre}, te escribe Jorge de Joart Digital. Te cuento cómo va tu pedido (${ped}): ${frase}` + (f && esVivo(p) ? `, con entrega estimada el ${f}` : "") + `. Cualquier duda, aquí estoy.\nJorge Gama`;
   }
 
