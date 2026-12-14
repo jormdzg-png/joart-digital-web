@@ -684,9 +684,8 @@ function crearTarjetaClickUp(order, items, logoUrls, codigo) {
   });
   if (order.notas && order.notas !== "sin notas") desc.push("", "Notas: " + order.notas);
   if (logoUrls && logoUrls.length > 0) logoUrls.forEach((url, i) => desc.push("Logo " + (i + 1) + ": " + url));
-  else desc.push("", "Logo: el cliente lo mandará por WhatsApp.");
 
-  const payload = { name: order.cliente, description: desc.join("\n") };
+  const payload = { name: order.cliente + (codigo ? " · " + codigo : ""), description: desc.join("\n") };
   // Asignación elegida en el panel (solo se aceptan los dos ids configurados)
   const idAsignado = order.asignado === "sergio" ? cfg("CLICKUP_USER_ID_SERGIO") : order.asignado === "jorge" ? cfg("CLICKUP_USER_ID_JORGE") : "";
   if (/^\d+$/.test(String(idAsignado || ""))) payload.assignees = [parseInt(idAsignado, 10)];

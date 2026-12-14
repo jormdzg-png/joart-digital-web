@@ -727,6 +727,19 @@ function diasDe(txt){
   if((d - h0) / 86400000 < -200) d = new Date(hoy.getFullYear() + 1, MESES_ES[m[2]], parseInt(m[1], 10));
   return Math.round((d - h0) / 86400000);
 }
+// La FECHA LÍMITE del Sheets es la meta interna: la del cliente es 3 días hábiles después.
+const COLCHON = 3, FERIADOS = ["12-25", "01-01"];
+function fechaCliente(txt, estatus){
+  if(["enviar","enviado","entregado","cancelado"].includes(normNom(estatus))) return "";   // ya terminado
+  const dias = diasDe(txt); if(dias === null) return "";
+  const h = new Date(), d = new Date(h.getFullYear(), h.getMonth(), h.getDate() + dias);
+  for(let n = 0; n < COLCHON; ){
+    d.setDate(d.getDate() + 1);
+    const mmdd = String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    if(d.getDay() !== 0 && d.getDay() !== 6 && !FERIADOS.includes(mmdd)) n++;
+  }
+  return `${d.getDate()} de ${Object.keys(MESES_ES).find(k => MESES_ES[k] === d.getMonth())}`;
+}
 const ORDEN_ESTADO = ["imprimir", "enviar", "enviado", "hacer render", "corregir render", "yo", "en revision"];
 const ESTADOS_SEMANA = ["imprimir", "hacer render", "corregir render", "enviar"], MES3 = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
 const domingoDe = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - x.getDay()); return x; };   // la semana empieza en domingo
@@ -770,7 +783,7 @@ function pintarLista(){
     if(t.dias === 1) return `<span class="bdg ambar">Mañana</span>`;
     return `<span class="bdg">${esc(t.fecha)}</span>`;
   };
-  const fila = (t) => `<button type="button" class="proj${entregado(t) ? " old" : ""}" data-cod="${esc(t.codigo || "")}" data-nom="${esc(t.nombre || "")}"><span>${esc(t.nombre || "(sin nombre)")}<small>${esc(t.codigo || "sin código")}${t.estatus ? " · " + esc(t.estatus) : ""}${t.codigo && cuentaCod[t.codigo] > 1 ? " · ⚠ código repetido" : ""}</small></span><span class="der">${badge(t)}<span class="go-arrow">›</span></span></button>`;
+  const fila = (t) => `<button type="button" class="proj${entregado(t) ? " old" : ""}" data-cod="${esc(t.codigo || "")}" data-nom="${esc(t.nombre || "")}"><span>${esc(t.nombre || "(sin nombre)")}<small>${esc(t.codigo || "sin código")}${t.estatus ? " · " + esc(t.estatus) : ""}${t.codigo && cuentaCod[t.codigo] > 1 ? " · ⚠ código repetido" : ""}</small>${fechaCliente(t.fecha, t.estatus) ? `<small>Meta ${esc(t.fecha)} · Cliente ${esc(fechaCliente(t.fecha, t.estatus))}</small>` : ""}</span><span class="der">${badge(t)}<span class="go-arrow">›</span></span></button>`;
   if(!listaCache.length){ box.textContent = "Aún no hay proyectos."; return; }
   const refrescar = `<button type="button" class="link" id="pRefrescar">Actualizar</button>`;
   const vivos = listaCache.filter(t => !entregado(t) && coincide(t));
@@ -843,12 +856,18 @@ async function abrirProyecto(cod, nombreEsperado){
     cot = null; pintarFicha();
   }catch(e){ console.error(e); falla("No se pudo conectar."); }
 }
+function fechasFicha(cod){
+  const t = listaCache.find(x => x.codigo === cod); if(!t || !t.fecha) return "";
+  const c = fechaCliente(t.fecha, t.estatus);
+  return `<div class="hint">Fecha límite ${esc(t.fecha)}${c ? ` · <b>Cliente ${esc(c)}</b>` : ""}</div>`;
+}
 function pintarFicha(){
   const lista = ped.items.map(it => `<div class="linea"><b>${esc(it.cantidad || "")}×</b><span>${esc(it.modelo || it.nombre || "")}<small>${esc([it.medidas && it.medidas !== "a definir" ? it.medidas : "", it.grosor].filter(Boolean).join(" · "))}</small></span></div>`).join("");
   $("fichaVista").innerHTML = `<button class="back" id="volver">‹ Proyectos</button>
     <div class="hud">
       <div class="ficha-code">${esc(ped.codigo)}</div><h2 class="ficha-name">${esc(ped.cliente)}</h2>
       ${ped.contacto ? `<div class="hint">WhatsApp ${esc(ped.contacto)}</div>` : ""}
+      ${fechasFicha(ped.codigo)}
       ${ped.alerta ? `<div class="box err" style="white-space:pre-line">${esc(ped.alerta)}</div>` : ""}
       <div class="lbl" style="margin-top:16px">Lo que se registró</div>
       ${lista || `<div class="hint">Sin productos registrados.</div>`}
@@ -962,7 +981,7 @@ function pintarProdDet(it){
   $("prodDetalle").innerHTML = `<button type="button" class="back" id="prodVolver">‹ Producción</button>
     <div class="hud">
       <div class="ficha-code">${esc(it.folio)}</div><h2 class="ficha-name">${esc(it.negocio)}</h2>
-      <div class="hint">${esc(it.cantidad)} · ${esc(it.tipo)}${it.fechaTxt ? " · entrega " + esc(it.fechaTxt) : ""}</div>
+      <div class="hint">${esc(it.cantidad)} · ${esc(it.tipo)}${it.fechaTxt ? " · límite " + esc(it.fechaTxt) : ""}${it.estado !== "listo" && it.estado !== "enviado" && fechaCliente(it.fechaTxt, "") ? " · cliente " + esc(fechaCliente(it.fechaTxt, "")) : ""}</div>
       <div class="split"><div>Avance<strong>${it.hechos}/${it.total}</strong></div><div>Pago<strong${warn ? ' style="color:var(--ambar)"' : ""}>${esc(it.pagado || "—")}</strong></div><div>${lab3}<strong${due ? ` style="color:${due.c}"` : ""}>${due ? esc(due.t) : "—"}</strong></div></div>
       ${it.incidencias ? `<div class="box err" style="white-space:pre-line">${it.alerta ? "⚠ " : ""}${esc(it.incidencias)}</div>` : ""}
       ${warn ? `<div class="box warn">Ya está listo, pero el pago va en ${esc(it.pagado)}. No se entrega hasta el 100%.</div>` : ""}
