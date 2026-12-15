@@ -17,4 +17,4 @@
 Backend: Google Apps Script (no está en este repo; localiza cada pedido por su código, no por número de fila). Los estatus y pagos se llevan en el Sheet, no en el panel.
 
 ### Notas con tareas (asistente)
-Las tareas viven dentro del texto de la nota (`☐ llamar a Ana #rojo @2026-12-14`), así que el Sheets no cambia. Vistas: Notas, Por día, Por color y Enfoque (una tarea a la vez con temporizador visual). Lógica en `asistente-tareas.js`; pruebas con `node tests/tareas.test.js`.
+La nota «Pendientes» trae tres títulos fijos (ENVIAR, IMPRIMIR, OTROS); lo que se escribe debajo de cada uno va en un recuadro redondeado de su color. Un día se pone con `@mañana` o con los botones. Vistas: Notas, Por día y Enfoque (una tarea a la vez con temporizador). Lógica en `asistente-tareas.js`; pruebas con `node tests/tareas.test.js`. «En revisión» no existe para el asistente hasta que pasa a Imprimir.

@@ -39,11 +39,12 @@ const f = H.datosFactura(H.parsearCSF(moral), "a@b.com", 1160, "10 Display box")
 eq("factura texto", f.texto.split("\n").slice(3), ["Régimen fiscal: 601 General de Ley Personas Morales", "Correo: a@b.com", "Concepto: 10 Display box", "Subtotal: 1000.00", "IVA 16%: 160.00", "Total: 1160.00"]);
 
 // Paquete
-let pq = H.datosPaquete({ cliente: "Osyn", contacto: "Ana López 55 1234 5678", direccion: "Calle Roma 12, Col. Roma Norte\nCDMX 06700", paquetes: [{ alto: 30, ancho: 20, largo: 10 }, { alto: 15, ancho: 15, largo: 15 }], peso: "4.5", contenido: "7 pzs Display con separadores", folio: "JD-ABCDE" });
+let pq = H.datosPaquete({ cliente: "Osyn", contacto: "Ana López 55 1234 5678", direccion: "Calle Roma 12, Col. Roma Norte\nCDMX 06700", paquetes: [{ alto: 30, ancho: 20, largo: 10 }, { alto: 15, ancho: 15, largo: 15 }], contenido: "7 pzs Display con separadores", folio: "JD-ABCDE" });
 eq("paquete tel", pq.campos.find((c) => c[0] === "Teléfono")[1], "5512345678");
 eq("paquete nombre", pq.campos[0][1], "Ana López");
 eq("paquete cp", pq.campos.find((c) => c[0] === "CP")[1], "06700");
 eq("paquete medidas", pq.campos.find((c) => c[0].startsWith("Medidas"))[1], "Paquete 1: 30 × 20 × 10 cm · Paquete 2: 15 × 15 × 15 cm");
+eq("paquete sin peso", pq.campos.some((c) => c[0] === "Peso"), false);
 eq("tel +52", H.telefonoDe("+52 (55) 9876-5432"), "5598765432");
 
 // Prompt de render

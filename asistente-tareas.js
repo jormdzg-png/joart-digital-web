@@ -21,6 +21,39 @@
   const COLOR_K = COLORES.map((c) => c.k);
   const colorDe = (k) => COLORES.find((c) => c.k === k) || null;
 
+  /* Secciones fijas de la nota «Pendientes»: el título de cada una es una línea suelta y todo lo que se escribe debajo pertenece a ella. */
+  const SECCIONES = [
+    { k: "enviar",   nombre: "Enviar" },
+    { k: "imprimir", nombre: "Imprimir" },
+    { k: "otros",    nombre: "Otros" },
+  ];
+  const RE_TITULO_SEC = /^\s*(enviar|imprimir|otros)\s*:?\s*$/i;
+  const seccionDe = (k) => SECCIONES.find((x) => x.k === k) || null;
+  /* Por línea: { sec: sección a la que pertenece | null, titulo: true si la línea es el título de la sección }. La primera línea con texto es el título de la nota. */
+  function seccionesPorLinea(L) {
+    const t0 = L.findIndex((x) => x.trim()); let sec = null;
+    return L.map((l, i) => {
+      const m = i !== t0 && RE_TITULO_SEC.exec(l);
+      if (m) { sec = norm(m[1]); return { sec, titulo: true }; }
+      return { sec: i > t0 ? sec : null, titulo: false };
+    });
+  }
+  /* Añade una línea al final de la sección (antes del hueco que la separa de la siguiente). Si la sección tiene solo la viñeta vacía, la reemplaza. */
+  function insertarEnSeccion(txt, key, linea) {
+    const L = String(txt || "").split("\n"), S = seccionesPorLinea(L), h = L.findIndex((l, i) => S[i].titulo && S[i].sec === key);
+    if (h < 0) { while (L.length && !L[L.length - 1].trim()) L.pop(); L.push("", (seccionDe(key) || { nombre: key }).nombre.toUpperCase(), linea); return L.join("\n") + "\n"; }
+    let j = h + 1; while (j < L.length && !S[j].titulo) j++;
+    let fin = j; while (fin - 1 > h && !L[fin - 1].trim()) fin--;
+    if (fin - 1 > h && /^\s*•\s*$/.test(L[fin - 1])) L[fin - 1] = linea; else L.splice(fin, 0, linea);
+    return L.join("\n");
+  }
+  /* Nota «Pendientes» con las tres secciones; lo que ya tenía va en OTROS para no perder nada. */
+  function plantillaPendientes(cuerpo) {
+    const sobra = (cuerpo || []).slice(); while (sobra.length && !sobra[0].trim()) sobra.shift(); while (sobra.length && !sobra[sobra.length - 1].trim()) sobra.pop();
+    return ["Pendientes", "", "ENVIAR", "• ", "", "IMPRIMIR", "• ", "", "OTROS"].concat(sobra.length ? sobra : ["• "]).join("\n");
+  }
+  const tieneSecciones = (txt) => { const L = String(txt || "").split("\n"); return seccionesPorLinea(L).filter((x) => x.titulo).length >= 3; };
+
   /* ---------------- fechas (siempre en hora local, a mediodía para no sufrir con el cambio de horario) ---------------- */
   const DIAS3 = ["dom", "lun", "mar", "mie", "jue", "vie", "sab"];
   const DIAS_LARGO = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -87,11 +120,12 @@
   /* ---------------- tareas de una nota ---------------- */
   /* Tarea = línea con casilla (☐/☑) o con alguna etiqueta. La primera línea con texto es el título y no cuenta. */
   function tareasDeTexto(txt, hoy) {
-    const L = String(txt || "").split("\n"), out = []; let titulo = L.findIndex((x) => x.trim());
+    const L = String(txt || "").split("\n"), out = [], S = seccionesPorLinea(L); let titulo = L.findIndex((x) => x.trim());
     L.forEach((l, i) => {
-      if (i === titulo || !l.trim()) return;
+      if (i === titulo || !l.trim() || S[i].titulo) return;
       const t = leerLinea(l, hoy);
-      if (t.casilla || t.color || t.dia) out.push(Object.assign(t, { linea: i }));
+      if (!t.texto) return;
+      if (t.casilla || t.color || t.dia || S[i].sec) out.push(Object.assign(t, { linea: i, grupo: S[i].sec }));
     });
     return out;
   }
@@ -122,12 +156,10 @@
 
   /* ---------------- captura rápida: “llamar a Ana mañana #rojo” ---------------- */
   function leerRapido(entrada, hoy) {
-    let t = " " + String(entrada || "") + " ", color = null, dia = null; const partes = [];
+    let t = String(entrada || ""), dia = null, seccion = null; const partes = [];
+    const ms = /^\s*(enviar|imprimir|otros)\s*[:\-–]\s*/i.exec(t); if (ms) { seccion = norm(ms[1]); t = t.slice(ms[0].length); }
+    t = " " + t + " ";
     const h = typeof hoy === "string" ? deIso(hoy) : hoy;
-    const quita = (re, fn) => { t = t.replace(re, (...a) => { fn(...a); return " "; }); };
-    quita(/\s#(rojo|naranja|amarillo|verde|azul|morado)(?=\s)/i, (m, k) => { color = k.toLowerCase(); });
-    if (!color) quita(/\s(?:en|de)?\s?color\s(rojo|naranja|amarillo|verde|azul|morado)(?=\s)/i, (m, k) => { color = k.toLowerCase(); });
-    if (!color) quita(/\sen\s(rojo|naranja|amarillo|verde|azul|morado)(?=\s)/i, (m, k) => { color = k.toLowerCase(); });
     let m;
     if ((m = /\s@(\d{4}-\d{2}-\d{2})(?=\s)/.exec(t)) && deIso(m[1])) { dia = m[1]; t = t.replace(m[0], " "); }
     if (!dia && /\spasado\s(?:manana|mañana)(?=[\s.,;]|$)/i.test(t)) { dia = iso(sumar(h, 2)); t = t.replace(/\spasado\s(?:manana|mañana)/i, " "); }
@@ -143,12 +175,12 @@
       if (n >= 1 && n <= 31) { let d = new Date(h.getFullYear(), h.getMonth(), n, 12); if (d < new Date(h.getFullYear(), h.getMonth(), h.getDate(), 0)) d = new Date(h.getFullYear(), h.getMonth() + 1, n, 12); if (d.getDate() === n) { dia = iso(d); t = t.replace(m[0], " "); } }
     }
     const texto = t.replace(/\s+/g, " ").trim().replace(/\s+(?:para|el|a|de|en)$/i, ""); 
-    if (dia) partes.push(diaCorto(dia, iso(h)) + " (" + dia + ")"); if (color) partes.push(colorDe(color).nombre.toLowerCase());
-    return { texto, color, dia, partes };
+    if (dia) partes.push(diaCorto(dia, iso(h)) + " (" + dia + ")");
+    return { texto, dia, seccion, partes };
   }
-  function lineaNueva(texto, color, dia) { return armarLinea({ sangria: "", marca: "☐", texto: texto, color: color || null, dia: dia || null }); }
+  function lineaNueva(texto, dia, marca) { return armarLinea({ sangria: "", marca: marca || "•", texto: texto, color: null, dia: dia || null }); }
 
-  return { COLORES, COLOR_K, colorDe, DIAS3, DIAS_LARGO, iso, deIso, sumar, hoyIso, difDias, proximoDia, diaCorto, tiraSemana,
+  return { SECCIONES, seccionDe, seccionesPorLinea, insertarEnSeccion, plantillaPendientes, tieneSecciones, COLORES, COLOR_K, colorDe, DIAS3, DIAS_LARGO, iso, deIso, sumar, hoyIso, difDias, proximoDia, diaCorto, tiraSemana,
     resolverPalabra, normalizarTexto, leerLinea, armarLinea, ponerColor, ponerDia, alternarHecha, tareasDeTexto,
     agruparPorDia, agruparPorColor, progreso, colaEnfoque, leerRapido, lineaNueva, norm };
 });

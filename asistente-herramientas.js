@@ -140,7 +140,6 @@
       ["Dirección", String(o.direccion || "").replace(/\s*\n\s*/g, ", ").trim()],
       ["CP", cp],
       ["Medidas (alto × ancho × largo)", medidas],
-      ["Peso", o.peso ? String(o.peso).replace(/[^\d.]/g, "") + " kg" : ""],
       ["Contenido", o.contenido || ""],
       ["Folio", o.folio || ""],
     ].filter(([, v]) => v);
