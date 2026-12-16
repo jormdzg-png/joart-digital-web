@@ -113,8 +113,8 @@
     if ((d - hoy) / 86400000 < -200) d = new Date(hoy.getFullYear() + 1, MESES[m[2]], parseInt(m[1], 10), 12, 0, 0);
     return d;
   }
-  // Días HÁBILES (lun-vie, sin 25 dic ni 1 ene) transcurridos desde la fecha límite. Atrasado = más de 7.
-  const HABILES_ATRASO = 7;
+  // Días HÁBILES (lun-vie, sin 25 dic ni 1 ene) transcurridos desde la fecha límite. Atrasado = más de 3 (la fecha del Sheets ya cuenta 4 de los 7 oficiales).
+  const HABILES_ATRASO = 3;
   function habilesDesde(f, hoy) {
     const a = dia0(f), b = dia0(hoy); if (b <= a) return 0;
     let n = 0; const d = new Date(a);

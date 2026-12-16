@@ -35,13 +35,13 @@ const n = Motor.responder("anota llamar a Corozen mañana", D, { hoy: D.hoy });
 if (n.nota !== "llamar a Corozen mañana") { fallos++; console.log("FALLA nota", n); } else console.log("ok: anota");
 // estructura de semana
 const S = Motor.semana(D, D.hoy, 0);
-if (S.atrasados.length !== 0 || S.kpi.semProducir !== 8 || S.kpi.semEnviar !== 3) { fallos++; console.log("FALLA kpi", S.kpi, S.atrasados.length); } else console.log("ok: kpi semana", S.kpi);
+if (S.atrasados.length !== 1 || S.kpi.semProducir !== 8 || S.kpi.semEnviar !== 3) { fallos++; console.log("FALLA kpi", S.kpi, S.atrasados.length); } else console.log("ok: kpi semana", S.kpi);
 
-// Atrasado = más de 7 días hábiles después de la fecha límite; lo de esta semana en el Sheets sigue siendo de esta semana.
+// Atrasado = más de 3 días hábiles después (la fecha del Sheets ya cuenta 4 de los 7 oficiales) de la fecha límite; lo de esta semana en el Sheets sigue siendo de esta semana.
 {
   const S16 = Motor.semana(D, new Date(2026, 11, 16), 0);
   const nombres = S16.atrasados.map((p) => p.cliente).join(",");
-  if (nombres !== "Barcena Health") { fallos++; console.log("FALLA atrasados 7 hábiles (16 dic)", nombres); } else console.log("ok: atrasados 7 hábiles");
+  if (S16.atrasados.length !== 8 || !/Barcena Health/.test(nombres) || /Fit Chips|Rhino Honey/.test(nombres)) { fallos++; console.log("FALLA atrasados 7 hábiles (16 dic)", nombres); } else console.log("ok: atrasados >3 hábiles");
   const lun = S16.dias.reduce((n, d) => n + d.items.length, 0);
   if (!S16.dias.some((d) => d.pasado && d.items.length)) { fallos++; console.log("FALLA: lo vencido esta semana debe quedar en su día"); } else console.log("ok: vencido de esta semana queda en su día", lun);
 }
