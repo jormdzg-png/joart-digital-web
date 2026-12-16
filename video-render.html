@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#070A14">
 <title>Joart Core — Video del render</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Archivo+Expanded:wght@700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Poppins:wght@300;500;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Archivo+Expanded:wght@700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Jost:wght@700;800&family=Outfit:wght@400;600&display=swap');
   :root{
     --bg:#070A14; --panel:rgba(16,23,44,.78); --panel2:rgba(255,255,255,.035);
     --line:rgba(242,204,143,.20); --sand:#F2CC8F; --terra:#E07A5F; --terra-d:#C4603F; --sage:#81B29A; --ink:#ECE8D6; --mute:#8E96B2; --danger:#FF8272;
@@ -195,95 +195,173 @@ function colorDe(c){
   return best&&best[3]>20?[0,1,2].map(i=>Math.round(best[i]/best[3])):[200,85,31];
 }
 
-/* ---------- dibujo de un cuadro ---------- */
-function fondo(c1){
-  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#18181c');
-  g.addColorStop(1,`rgb(${c1.map(v=>Math.round(v*0.35+18)).join(',')})`);
-  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  const v=ctx.createRadialGradient(W/2,H*0.45,H*0.15,W/2,H*0.45,H*0.85);
-  v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,0.45)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
-}
-const tmp=document.createElement('canvas'),tx=tmp.getContext('2d');
-function fitText(t,peso,max,tam,min){let s=tam;do{ctx.font=`${peso} ${s}px Poppins`;if(ctx.measureText(t).width<=max)break;s-=4}while(s>min);return s}
+/* ---------- identidad cómic Spiderverse (misma paleta que cotizaciones, Mi pedido y redes) ---------- */
+const CREMA='#f4f1de',TERRA='#e07a5f',MARINO='#3d405b',VERDE='#81b29a',ARENA='#f2cc8f',TINTA='#1e2033';
+const clamp01=t=>Math.max(0,Math.min(1,t));
+const back=t=>{t=clamp01(t);const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(t-1,3)+c1*Math.pow(t-1,2)};
+const rnd=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
+const GOLPES=[0,1.2,3.4,6.0,6.2];          // cortes: sacudida de pantalla
+const TWOS=12;                              // se dibuja "a dos": 12 dibujos distintos por segundo
 
-let shC=null,shFor=null;
-function sombra(){
-  if(shC&&shFor===ren) return shC;
-  const rx=ren.width*0.52,ry=ren.width*0.09,pad=70;
-  shC=document.createElement('canvas');shC.width=Math.ceil(rx*2+pad*2);shC.height=Math.ceil(ry*2+pad*2);
-  const x=shC.getContext('2d');x.filter='blur(28px)';x.fillStyle='#000';
-  x.beginPath();x.ellipse(shC.width/2,shC.height/2,rx,ry,0,0,Math.PI*2);x.fill();shFor=ren;return shC;
+/* Contorno de tinta alrededor del render y silueta de color para el desfase de impresión */
+function entintar(c,g){
+  const pad=g+4,o=document.createElement('canvas');o.width=c.width+pad*2;o.height=c.height+pad*2;const x=o.getContext('2d');
+  const s=document.createElement('canvas');s.width=c.width;s.height=c.height;const sx=s.getContext('2d');
+  sx.drawImage(c,0,0);sx.globalCompositeOperation='source-in';sx.fillStyle=TINTA;sx.fillRect(0,0,c.width,c.height);
+  for(let a=0;a<28;a++){const r=a*Math.PI/14;x.drawImage(s,pad+Math.cos(r)*g,pad+Math.sin(r)*g)}
+  x.drawImage(c,pad,pad);return o;
 }
-const LOGO=new Image();
-const logoListo=new Promise(r=>{LOGO.onload=()=>r(true);LOGO.onerror=()=>r(false);LOGO.src='logo-joart.png'});
-/* Marca de agua: solo el logo en la esquina superior derecha, fuera del exhibidor para que el diseño se aprecie limpio. */
-function marcaAgua(){
-  if(!LOGO.complete||!LOGO.naturalWidth) return;
-  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=0.92;
-  ctx.drawImage(LOGO,W-70-150,70,150,150);
+function silueta(c,col){
+  const o=document.createElement('canvas');o.width=c.width;o.height=c.height;const x=o.getContext('2d');
+  x.drawImage(c,0,0);x.globalCompositeOperation='source-in';x.fillStyle=col;x.fillRect(0,0,o.width,o.height);return o;
+}
+let INK_REN=null,INK_BL=null,GH_T=null,GH_V=null;
+function prepararComic(){
+  INK_REN=entintar(ren,9);INK_BL=entintar(blanca,9);
+  GH_T=silueta(INK_REN,TERRA);GH_V=silueta(INK_REN,VERDE);
+}
+
+/* Fondo crema con puntos halftone (se dibuja una sola vez) y grano de película */
+let BGC=null,GRANO=null;
+function crearFondo(){
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  x.fillStyle=CREMA;x.fillRect(0,0,W,H);
+  const paso=36;
+  for(let j=0;j<H/paso+1;j++)for(let i=0;i<W/paso+1;i++){
+    const px=i*paso+(j%2?paso/2:0),py=j*paso;
+    const d=Math.hypot((px-W/2)/(W*0.7),(py-H*0.52)/(H*0.6));
+    const r=clamp01((d-0.35)/0.65)*13;
+    if(r>0.8){x.fillStyle=ARENA;x.beginPath();x.arc(px,py,r,0,7);x.fill()}
+    const r2=clamp01((py-H*0.8)/(H*0.2))*9;
+    if(r2>0.8){x.fillStyle=TERRA;x.beginPath();x.arc(px+paso/2,py+paso/2,r2,0,7);x.fill()}
+  }
+  BGC=c;
+  const g=document.createElement('canvas');g.width=270;g.height=480;const gx=g.getContext('2d'),id=gx.createImageData(270,480);
+  for(let i=0;i<id.data.length;i+=4){const v=rnd(i*0.37)>0.5?255:0;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=rnd(i*0.91)<0.6?0:13}
+  gx.putImageData(id,0,0);GRANO=g;
+}
+function rayos(cx,cy,rot,col,alfa){
+  ctx.save();ctx.globalAlpha=alfa;ctx.fillStyle=col;ctx.translate(cx,cy);ctx.rotate(rot);
+  const n=22;for(let i=0;i<n;i+=2){const a0=i*2*Math.PI/n,a1=(i+1)*2*Math.PI/n;
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(a0)*2600,Math.sin(a0)*2600);ctx.lineTo(Math.cos(a1)*2600,Math.sin(a1)*2600);ctx.closePath();ctx.fill()}
   ctx.restore();
 }
-function cuadro(s){
-  const neg=$('negocio').value.trim()||'Tu negocio', fol=$('folio').value.trim()||'JD-00000', c1=color;
-  ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;fondo(c1);
-  let esc,alfa,imp,giro,cy;
-  if(s<1){const k=ease(s);esc=0.88+0.07*k;alfa=k;imp=0;giro=-0.10;cy=1000}
-  else if(s<3){esc=0.95;alfa=1;imp=ease((s-1)/1.8);giro=-0.10;cy=1000}
-  else if(s<6){const k=ease((s-3)/3);esc=0.95+0.05*k;alfa=1;imp=1;cy=1000;giro=-0.10+0.20*k+0.06*Math.sin((s-3)*Math.PI*2/3)}
-  else{const k=ease((s-6)/0.7);esc=1-0.32*k;alfa=1;imp=1;giro=0.10*(1-k);cy=1000-250*k}
-  if(ren){
-    const w2=ren.width*esc,h2=ren.height*esc;
-    // sombra en el piso
-    const sh=sombra();ctx.save();ctx.globalAlpha=alfa*0.6;
-    ctx.drawImage(sh,W/2-sh.width*esc/2,cy+h2/2-10-sh.height*esc/2,sh.width*esc,sh.height*esc);ctx.restore();
-    // capa con la "impresión" que baja de arriba a abajo
-    if(tmp.width!==ren.width||tmp.height!==ren.height){tmp.width=ren.width;tmp.height=ren.height}tx.clearRect(0,0,tmp.width,tmp.height);
-    if(imp>=1){tx.drawImage(ren,0,0)}
-    else{tx.drawImage(ren,0,0);
-      if(imp<=0){tx.clearRect(0,0,tmp.width,tmp.height)}
-      else{const corte=tmp.height*imp,g=tx.createLinearGradient(0,corte-30,0,corte+30);
-        g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');
-        tx.globalCompositeOperation='destination-in';tx.fillStyle=g;tx.fillRect(0,0,tmp.width,tmp.height);tx.globalCompositeOperation='source-over'}
-      tx.globalCompositeOperation='destination-over';tx.drawImage(blanca,0,0);tx.globalCompositeOperation='source-over'}
-    // giro simulado: estrecha el ancho y sesga un poco
-    const sx=Math.cos(giro)*(1-0.5*(1-Math.cos(giro))),ky=0.12*Math.sin(giro);
-    ctx.save();ctx.globalAlpha=alfa;ctx.setTransform(sx*esc,ky*esc,0,esc,W/2,cy);
-    ctx.imageSmoothingQuality='high';ctx.drawImage(tmp,-ren.width/2,-ren.height/2);ctx.restore();
-  }
-  ctx.setTransform(1,0,0,1,0,0);ctx.textAlign='center';ctx.textBaseline='middle';
-  if(s>0.3&&s<6){const op=Math.min(1,(s-0.3)/0.5)*Math.min(1,(6-s)/0.4);
-    ctx.globalAlpha=op;ctx.fillStyle='#fff';ctx.font='500 44px Poppins';
-    ctx.fillText(s>=1?'Así se ve tu exhibidor':'Preparando tu exhibidor',W/2,300)}
-  if(s>=6){const k=ease((s-6.2)/0.6),dy=40*(1-k);ctx.globalAlpha=k;ctx.fillStyle='#fff';
-    const fs=fitText(neg,700,W-140,104,54);ctx.font=`700 ${fs}px Poppins`;ctx.fillText(neg,W/2,1430+dy);
-    ctx.globalAlpha=k*0.9;ctx.font='500 44px Poppins';ctx.fillText('Tu exhibidor, listo para aprobar',W/2,1535+dy);
-    ctx.globalAlpha=k;const fw=ctx.measureText(fol).width+70;ctx.fillStyle=hex(c1);
-    ctx.beginPath();ctx.roundRect(W/2-fw/2,1610+dy,fw,80,40);ctx.fill();
-    ctx.fillStyle=lum(c1)<160?'#fff':'#191919';ctx.fillText(fol,W/2,1652+dy)}
-  marcaAgua();
-  ctx.globalAlpha=0.67;ctx.fillStyle='#fff';ctx.font='300 36px Poppins';
-  if('letterSpacing' in ctx) ctx.letterSpacing='4px';
-  ctx.fillText('JOART DIGITAL',W/2,H-110);if('letterSpacing' in ctx) ctx.letterSpacing='0px';
-  ctx.globalAlpha=1;
+
+/* Recuadro de cómic: borde de tinta, sombra dura y entrada con rebote */
+function pbox(t,cx,cy,size,rot,fill,tc,max,k){
+  if(k<=0) return;
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(rot);const e=back(k);ctx.scale(e,e);ctx.globalAlpha=Math.min(1,k*5);
+  let s=size;ctx.font=`800 ${s}px Jost,Futura,'Century Gothic',sans-serif`;
+  while(ctx.measureText(t).width+s*1.1>max&&s>30){s-=4;ctx.font=`800 ${s}px Jost,Futura,'Century Gothic',sans-serif`}
+  const w=ctx.measureText(t).width+s*1.1,h=s*1.55;
+  ctx.fillStyle=TINTA;ctx.fillRect(-w/2+11,-h/2+11,w,h);
+  ctx.fillStyle=fill;ctx.fillRect(-w/2,-h/2,w,h);ctx.lineWidth=7;ctx.strokeStyle=TINTA;ctx.strokeRect(-w/2,-h/2,w,h);
+  ctx.fillStyle=tc;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,0,s*0.05);
+  ctx.restore();
+}
+/* Sticker en estrella */
+function burst(txt,cx,cy,r,rot,fill,k){
+  if(k<=0) return;
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(rot);const e=back(k);ctx.scale(e,e);
+  const pts=16,poly=(dx,dy)=>{ctx.beginPath();for(let i=0;i<pts*2;i++){const a=i*Math.PI/pts,rr=i%2?r*0.78:r;ctx.lineTo(dx+Math.cos(a)*rr,dy+Math.sin(a)*rr)}ctx.closePath()};
+  poly(10,10);ctx.fillStyle=TINTA;ctx.fill();
+  poly(0,0);ctx.fillStyle=fill;ctx.fill();ctx.lineWidth=7;ctx.strokeStyle=TINTA;ctx.lineJoin='round';ctx.stroke();
+  ctx.fillStyle=TINTA;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 46px Jost,Futura,"Century Gothic",sans-serif';
+  const L=txt.split('\n');L.forEach((l,i)=>ctx.fillText(l,0,(i-(L.length-1)/2)*52));
+  ctx.restore();
+}
+function insignia(){   /* logo de Joart en recuadro, arriba a la derecha */
+  if(!LOGO.complete||!LOGO.naturalWidth) return;
+  const x=W-60-170,y=60,s=170;
+  ctx.fillStyle=TINTA;ctx.fillRect(x+9,y+9,s,s);ctx.fillStyle='#fff';ctx.fillRect(x,y,s,s);
+  ctx.drawImage(LOGO,x+8,y+8,s-16,s-16);ctx.lineWidth=6;ctx.strokeStyle=TINTA;ctx.strokeRect(x,y,s,s);
 }
 
-/* ---------- audio generado (sin derechos de terceros) ---------- */
+const tmp=document.createElement('canvas'),tx=tmp.getContext('2d');
+const LOGO=new Image();
+const logoListo=new Promise(r=>{LOGO.onload=()=>r(true);LOGO.onerror=()=>r(false);LOGO.src='logo-joart.png'});
+
+function objeto(esc,cy,giro,alfa,imp,desf){
+  const R=INK_REN,w=R.width,h=R.height;
+  // sombra plana de piso
+  ctx.save();ctx.globalAlpha=alfa*0.22;ctx.fillStyle=TINTA;ctx.beginPath();
+  ctx.ellipse(W/2,cy+h*esc/2-34,w*esc*0.40,w*esc*0.055,0,0,Math.PI*2);ctx.fill();ctx.restore();
+  // blanca debajo; el render con marca "se imprime" de arriba a abajo con una línea de cabezal
+  if(tmp.width!==w||tmp.height!==h){tmp.width=w;tmp.height=h}tx.clearRect(0,0,w,h);
+  tx.drawImage(INK_BL,0,0);
+  if(imp>0){tx.save();tx.beginPath();tx.rect(0,0,w,h*imp);tx.clip();tx.drawImage(R,0,0);tx.restore();
+    if(imp<1){tx.globalCompositeOperation='source-atop';tx.fillStyle=TERRA;tx.fillRect(0,h*imp-10,w,20);tx.globalCompositeOperation='source-over'}}
+  const sx=Math.cos(giro)*(1-0.5*(1-Math.cos(giro))),ky=0.12*Math.sin(giro);
+  ctx.save();ctx.globalAlpha=alfa;ctx.setTransform(sx*esc,ky*esc,0,esc,W/2,cy);ctx.imageSmoothingQuality='high';
+  ctx.drawImage(GH_T,-w/2-desf,-h/2+desf*0.8);     // desfase de impresión terracota
+  ctx.drawImage(GH_V,-w/2+desf*0.8,-h/2-desf*0.5); // y verde
+  ctx.drawImage(tmp,-w/2,-h/2);ctx.restore();
+}
+
+function cuadro(sReal){
+  const s=Math.floor(sReal*TWOS+1e-6)/TWOS, fr=Math.floor(sReal*TWOS+1e-6);
+  const neg=($('negocio').value.trim()||'Tu negocio').toUpperCase(), fol=$('folio').value.trim()||'JD-00000', c1=color;
+  if(!BGC) crearFondo();
+  ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.drawImage(BGC,0,0);
+  // sacudida en cada corte
+  let dx=0,dy=0;for(const b of GOLPES){const d=s-b;if(d>=0&&d<0.25){const a=16*(1-d/0.25);dx+=(rnd(fr*3+1)-0.5)*2*a;dy+=(rnd(fr*5+2)-0.5)*2*a}}
+  ctx.save();ctx.translate(dx,dy);
+  // fases del objeto
+  let esc,alfa=1,imp,giro,cy=1000,desf=14;
+  if(s<0.4){const k=back(s/0.4);esc=0.6+0.36*k;alfa=Math.min(1,s*8);imp=0;giro=-0.10;desf=30}
+  else if(s<3.4){esc=0.96;giro=-0.10;imp=s<1.4?0:ease((s-1.4)/1.6);if(s>=1.4&&s<3.0)desf=24}
+  else if(s<6){const k=ease((s-3.4)/2.6);esc=0.96+0.04*k;imp=1;giro=-0.10+0.20*k+0.06*Math.sin((s-3.4)*Math.PI*2/2.6)}
+  else{const k=ease((s-6)/0.7);esc=1-0.32*k;imp=1;giro=0.10*(1-k);cy=1000-280*k}
+  rayos(W/2,cy,s*0.05,ARENA,s>=3.4&&s<6?0.5:0.3);
+  if(ren&&INK_REN) objeto(esc,cy,giro,alfa,imp,desf);
+  // textos de cómic
+  if(s<6){
+    if(s<1.2) pbox('PRIMERO, LA FORMA.',W/2,300,74,-0.03,ARENA,TINTA,W-110,(s-0.15)/0.3);
+    else if(s<3.4) pbox('LUEGO, TU MARCA.',W/2,300,74,0.025,TERRA,TINTA,W-110,(s-1.2)/0.3);
+    else{pbox('ASÍ SE VE TU EXHIBIDOR.',W/2,300,70,-0.025,VERDE,TINTA,W-110,(s-3.4)/0.3);
+      burst('¡TU\nMARCA!',900,1650,135,0.2,TERRA,(s-3.7)/0.3)}
+  }else{
+    const k1=(s-6.15)/0.35,k2=(s-6.5)/0.35,k3=(s-6.85)/0.35;
+    pbox(neg,W/2,1335,110,-0.02,MARINO,CREMA,W-110,k1);
+    pbox('TU EXHIBIDOR, LISTO PARA APROBAR',W/2,1490,44,0.012,ARENA,TINTA,W-110,k2);
+    pbox(fol,W/2,1630,64,-0.015,hex(c1),lum(c1)<160?'#fff':TINTA,W-300,k3);
+  }
+  insignia();
+  ctx.restore();
+  // pie, grano y marco de panel de cómic (fijos, no se sacuden)
+  ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle=TINTA;ctx.font='800 36px Jost,Futura,"Century Gothic",sans-serif';if('letterSpacing' in ctx) ctx.letterSpacing='7px';
+  ctx.fillText('JOART DIGITAL',W/2,H-100);if('letterSpacing' in ctx) ctx.letterSpacing='0px';
+  ctx.drawImage(GRANO,-(rnd(fr)*60)|0,-(rnd(fr+7)*60)|0,W+60,H+60);
+  ctx.lineWidth=18;ctx.strokeStyle=TINTA;ctx.strokeRect(9,9,W-18,H-18);
+}
+
+/* ---------- audio generado (sin derechos de terceros): golpes de cómic sobre una base suave ---------- */
 function musica(ac,out,t0){
-  const master=ac.createGain();master.gain.value=0.55;master.connect(out);
-  const nota=(f,ini,dur,vol)=>{const g=ac.createGain();g.gain.setValueAtTime(0,t0+ini);
-    g.gain.linearRampToValueAtTime(vol,t0+ini+0.016);g.gain.setTargetAtTime(0,t0+ini+0.02,1/3.2);g.connect(master);
-    for(const [m,a] of [[1,1],[2,0.35],[3,0.12]]){const o=ac.createOscillator(),og=ac.createGain();o.frequency.value=f*m;og.gain.value=a;
-      o.connect(og).connect(g);o.start(t0+ini);o.stop(t0+ini+dur+0.5)}};
-  const pad=ac.createGain();pad.gain.setValueAtTime(0,t0);pad.gain.linearRampToValueAtTime(0.06,t0+1.5);
-  pad.gain.setValueAtTime(0.06,t0+SEG-1.2);pad.gain.linearRampToValueAtTime(0,t0+SEG);pad.connect(master);
-  for(const [f,a] of [[130.8,1],[196,1],[261.6,0.7]]){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=a;o.connect(g).connect(pad);o.start(t0);o.stop(t0+SEG)}
-  [523.3,659.3,784,1046.5].forEach((f,i)=>nota(f,1+i*0.45,1.2,0.16));
-  [392,523.3,659.3].forEach(f=>nota(f,3,2.8,0.10));
-  [1046.5,1318.5,1568].forEach((f,i)=>nota(f,6.05+i*0.12,1.8,0.13));
-  const n=ac.sampleRate*2,buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;
-  const src=ac.createBufferSource();src.buffer=buf;const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=900;
-  const wg=ac.createGain();wg.gain.setValueAtTime(0,t0+3.3);wg.gain.linearRampToValueAtTime(0.12,t0+4.3);wg.gain.linearRampToValueAtTime(0,t0+5.3);
-  src.connect(lp).connect(wg).connect(master);src.start(t0+3.3);src.stop(t0+5.4);
+  const master=ac.createGain();master.gain.value=0.7;master.connect(out);
+  const tono=(f0,f1,ini,dur,vol,tipo='sine')=>{const o=ac.createOscillator(),g=ac.createGain();o.type=tipo;
+    o.frequency.setValueAtTime(f0,t0+ini);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t0+ini+dur);
+    g.gain.setValueAtTime(0,t0+ini);g.gain.linearRampToValueAtTime(vol,t0+ini+0.005);g.gain.exponentialRampToValueAtTime(0.0008,t0+ini+dur);
+    o.connect(g).connect(master);o.start(t0+ini);o.stop(t0+ini+dur+0.05)};
+  const nb=ac.sampleRate,buf=ac.createBuffer(1,nb,ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<nb;i++)d[i]=Math.random()*2-1;
+  const ruido=(ini,dur,f0,f1,vol)=>{const src=ac.createBufferSource();src.buffer=buf;const bp=ac.createBiquadFilter();bp.type='bandpass';bp.Q.value=1.1;
+    bp.frequency.setValueAtTime(f0,t0+ini);bp.frequency.exponentialRampToValueAtTime(f1,t0+ini+dur);const g=ac.createGain();
+    g.gain.setValueAtTime(0,t0+ini);g.gain.linearRampToValueAtTime(vol,t0+ini+dur*0.4);g.gain.linearRampToValueAtTime(0,t0+ini+dur);
+    src.connect(bp).connect(g).connect(master);src.start(t0+ini);src.stop(t0+ini+dur+0.05)};
+  // base suave
+  const pad=ac.createGain();pad.gain.setValueAtTime(0,t0);pad.gain.linearRampToValueAtTime(0.035,t0+1.2);
+  pad.gain.setValueAtTime(0.035,t0+SEG-1.2);pad.gain.linearRampToValueAtTime(0,t0+SEG);pad.connect(master);
+  for(const f of [130.8,196,261.6]){const o=ac.createOscillator();o.frequency.value=f;o.connect(pad);o.start(t0);o.stop(t0+SEG)}
+  tono(700,150,0.03,0.17,0.55);                                  // pop: entra el exhibidor
+  ruido(1.0,0.35,400,2600,0.35);tono(520,170,1.22,0.15,0.5);     // whoosh + pop: "luego, tu marca"
+  for(let i=0;i<14;i++) tono(1900,900,1.5+i*0.11,0.035,0.10,'square'); // cabezal de impresión
+  ruido(3.2,0.3,500,2800,0.35);tono(480,160,3.42,0.15,0.5);      // whoosh + pop: gira
+  tono(660,200,3.72,0.14,0.45);                                  // sticker
+  ruido(5.8,0.3,500,2800,0.35);                                  // whoosh de cierre
+  tono(130,40,6.0,0.4,0.9);ruido(6.0,0.12,200,1500,0.35);        // golpe del nombre
+  tono(110,40,6.18,0.3,0.6);                                     // subtítulo
+  tono(1318,1318,6.9,1.0,0.16);tono(1976,1976,6.9,0.8,0.08);     // ding del folio
+  tono(600,200,7.0,0.12,0.4);
 }
 
 /* ---------- reproducción ---------- */
@@ -385,7 +463,7 @@ $('save').onclick=()=>{
 
 /* ---------- carga de render y color ---------- */
 function cargar(src,nombre){
-  const img=new Image();img.onload=()=>{const r=prepararRender(img);ren=r.ren;blanca=r.blanca;
+  const img=new Image();img.onload=()=>{const r=prepararRender(img);ren=r.ren;blanca=r.blanca;prepararComic();
     color=colorDe(ren);$('color').value=hex(color);$('colorHex').textContent=hex(color).toUpperCase();
     $('thumb').src=ren.toDataURL();$('fileName').textContent=nombre;mostrarLienzo();cuadro(4.6);
     if(nombre!=='Render de ejemplo cargado') setStatus('Render cargado. Revisa el nombre, el folio y el color.')};
@@ -446,7 +524,7 @@ $('mkLink').onclick=async()=>{
 $('cpMsg').onclick=async()=>{try{await navigator.clipboard.writeText(aprobMsg);setStatus('Mensaje copiado.','ok')}catch(e){setStatus('No pude copiar. Mantén presionado el texto: '+aprobMsg,'err')}};
 cargarProyectos();
 
-const fuentes=Promise.all([...['300 36px Poppins','500 44px Poppins','700 100px Poppins'].map(f=>document.fonts.load(f)),logoListo]).catch(()=>{});
+const fuentes=Promise.all([...['800 36px Jost,Futura,"Century Gothic",sans-serif','800 110px Jost,Futura,"Century Gothic",sans-serif','600 40px Outfit'].map(f=>document.fonts.load(f)),logoListo]).catch(()=>{});
 fuentes.then(()=>cargar(MUESTRA,'Render de ejemplo cargado'));
 </script>
 </body>
