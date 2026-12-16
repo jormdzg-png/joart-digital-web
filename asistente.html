@@ -415,10 +415,12 @@ html.embed .logo,html.embed .ttl,html.embed header>a.ibtn{display:none;} html.em
 </div>
 <div id="toast"></div>
 
-<script src="joart-core.js"></script>
-<script src="asistente-motor.js"></script>
-<script src="asistente-herramientas.js"></script>
-<script src="asistente-tareas.js"></script>
+<script>
+/* Carga los módulos con versión en la dirección (así el navegador no usa una copia vieja guardada). En archivo local no se agrega. */
+(function(){ var V = "20261215c", q = location.protocol === "file:" ? "" : "?v=" + V;
+  ["joart-core.js", "asistente-motor.js", "asistente-herramientas.js", "asistente-tareas.js"].forEach(function(n){ document.write('<scr' + 'ipt src="' + n + q + '"></scr' + 'ipt>'); });
+})();
+</script>
 <script>
 (function(){
 "use strict";
@@ -761,7 +763,7 @@ function pintarEditor(){
     `<div class="ayuda-n"><kbd>-</kbd> + espacio = viñeta · <kbd>[]</kbd> + espacio = casilla · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> marca hecho · <kbd>Tab</kbd> sangría · <kbd>Alt</kbd>+<kbd>↑↓</kbd> mueve la línea · <kbd>@mañana</kbd> pone día</div></div>`;
   const ta = $("nTa"); ta.value = n.txt; refrescarEd(); pintarEstadoNota();
 }
-function refrescarEd(){ const ta = $("nTa"); if(!ta) return; $("nBack").innerHTML = backdrop(ta.value); ta.style.height = "auto"; ta.style.height = Math.max(ta.scrollHeight, 0) + "px"; $("nBack").style.height = ta.style.height; }
+function refrescarEd(){ const ta = $("nTa"); if(!ta) return; try{ $("nBack").innerHTML = backdrop(ta.value); }catch(e){ $("nBack").innerHTML = esc(ta.value).split("\n").map((l) => `<div class="l">${l || "&#8203;"}</div>`).join(""); } ta.style.height = "auto"; ta.style.height = Math.max(ta.scrollHeight, 0) + "px"; $("nBack").style.height = ta.style.height; }
 function pintarEstadoNota(){ const e = $("nEst"); if(!e) return; const base = ultimoGuardado || (vivas().find((x) => x.id === notaId) || {}).u; e.textContent = (estadoSync === "sync" ? "Sincronizado con el Sheets ✓" : estadoSync === "nube" ? "Guardado aquí · sincronizando…" : "Guardado en este equipo ✓") + (base ? " · " + hhmm(base) : ""); }
 function ins(ta, texto){ ta.focus(); if(!document.execCommand || !document.execCommand("insertText", false, texto)){ const s = ta.selectionStart; ta.setRangeText(texto, s, ta.selectionEnd, "end"); } }
 function reemplazar(ta, a, b, texto){ ta.setSelectionRange(a, b); ins(ta, texto); }
