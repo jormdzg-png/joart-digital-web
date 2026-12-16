@@ -113,6 +113,15 @@
     if ((d - hoy) / 86400000 < -200) d = new Date(hoy.getFullYear() + 1, MESES[m[2]], parseInt(m[1], 10), 12, 0, 0);
     return d;
   }
+  // Días HÁBILES (lun-vie, sin 25 dic ni 1 ene) transcurridos desde la fecha límite. Atrasado = más de 7.
+  const HABILES_ATRASO = 7;
+  function habilesDesde(f, hoy) {
+    const a = dia0(f), b = dia0(hoy); if (b <= a) return 0;
+    let n = 0; const d = new Date(a);
+    while (d < b) { d.setDate(d.getDate() + 1); const fer = (d.getMonth() === 11 && d.getDate() === 25) || (d.getMonth() === 0 && d.getDate() === 1); if (d.getDay() !== 0 && d.getDay() !== 6 && !fer) n++; }
+    return n;
+  }
+  const esAtrasado = (p, hoy) => { const f = fechaDe(p.fechaLimite, hoy); return !!f && habilesDesde(f, hoy) > HABILES_ATRASO; };
   const diasPara = (p, hoy) => { const f = fechaDe(p.fechaLimite, hoy); return f ? Math.round((dia0(f) - dia0(hoy)) / 86400000) : null; };
 
   /* ===================== vocabulario ===================== */
@@ -264,7 +273,7 @@
       if (f.producir && !esProducir(p)) return false;
       if (f.semana !== null) { const sp = semanaDeP(p, hoy); if (sp === null || (f.semana === 0 ? sp > 0 : sp !== f.semana)) return false; }   // «esta semana» incluye lo atrasado que sigue vivo
       const d = diasPara(p, hoy);
-      if (f.atrasados && !(d !== null && d < 0)) return false;
+      if (f.atrasados && !esAtrasado(p, hoy)) return false;
       if (f.rango && !(d !== null && d >= f.rango[0] && d <= f.rango[1])) return false;
       if (f.mes !== null) { const fe = fechaDe(p.fechaLimite, hoy); if (!(fe && fe.getMonth() === f.mes)) return false; }
       if (f.modelo && norm(p.tipo).indexOf(f.modelo) === -1) return false;
@@ -512,11 +521,13 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     const fin = new Date(ini); fin.setDate(ini.getDate() + 6);
     const hoy0 = dia0(hoy), firmes = todos.filter(esFirme);
     const fe = (p) => { const f = fechaDe(p.fechaLimite, hoy); return f ? dia0(f) : null; };
-    const atrasados = off === 0 ? firmes.filter((p) => { const f = fe(p); return f && f < hoy0; }).sort(byFecha(hoy)) : [];
+    const atrasados = off === 0 ? firmes.filter((p) => esAtrasado(p, hoy)).sort(byFecha(hoy)) : [];
+    // vencidos de semanas anteriores pero aún dentro de los 7 días hábiles: no son atrasados
+    const recientes = off === 0 ? firmes.filter((p) => { const f = fe(p); return f && f < ini && !esAtrasado(p, hoy); }).sort(byFecha(hoy)) : [];
     const dias = [];
     for (let i = 0; i < 7; i++) {
       const d = new Date(ini); d.setDate(ini.getDate() + i);
-      const items = firmes.filter((p) => { const f = fe(p); return f && +f === +d && !(off === 0 && d < hoy0); });
+      const items = firmes.filter((p) => { const f = fe(p); return f && +f === +d ; });
       dias.push({ fecha: d, nombre: DIAS_TXT[d.getDay()], num: d.getDate(), mes: MESES_TXT[d.getMonth()], esHoy: +d === +hoy0, pasado: d < hoy0, items });
     }
     // lo "de la semana": las fechas de esa semana (y, en la actual, también lo que ya venía atrasado)
@@ -525,7 +536,7 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     const prod = todos.filter((p) => esFirme(p) && esProducir(p));
     const pre = todos.filter(esPre);
     return {
-      off, ini, fin, hoy: hoy0, atrasados, dias, sinFecha,
+      off, ini, fin, hoy: hoy0, atrasados, recientes, dias, sinFecha,
       pre: { render: pre.filter((p) => estatusDe(p) === "hacer render"), correccion: pre.filter((p) => estatusDe(p) === "corregir render"), revision: pre.filter((p) => estatusDe(p) === "en revision"),
              cotizado: pre.reduce((s, p) => s + precioDe(p), 0) },
       kpi: {
@@ -549,7 +560,7 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     if (hay) h += `<div class="mut">Por producir: <b>${K.semProducir}</b> · por enviar: <b>${K.semEnviar}</b> · por cobrar de estos pedidos: <b>${fmt(K.semCobrar)}</b></div>`;
     const nr = S.pre.render.length, nc = S.pre.correccion.length, nv = S.pre.revision.length;
     if (nr + nc + nv) h += `<div class="mut">No los cuento (aún no son pedido firme): ${[nr ? plural(nr, "por hacer render", "por hacer render") : "", nc ? plural(nc, "por corregir render", "por corregir render") : "", nv ? `${nv} en revisión (${fmt(S.pre.cotizado)} cotizados)` : ""].filter(Boolean).join(" · ")}.</div>`;
-    recordar({ lista: S.atrasados.concat.apply(S.atrasados, S.dias.map((d) => d.items)) });
+    recordar({ lista: S.atrasados.concat(S.recientes || [], ...S.dias.map((d) => d.items)) });
     const cs = off === 0 ? [["Próxima semana", "pendientes de la próxima semana"]] : [["Esta semana", "pendientes de esta semana"]];
     cs.push(["¿Quién falta por pagar?", "quién falta por pagar"], ["¿Qué falta por producir?", "qué falta por producir"], ["Todo lo pendiente", "todo lo pendiente"]);
     return { html: h + entendi([tit.toLowerCase() + " (dom–sáb)", "solo pedidos firmes: Imprimir, Repetir, Enviar"]) + chips(cs) };
@@ -563,7 +574,7 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     vivos.forEach((p) => { const e = (p.estatus || "sin estatus").trim(); porEst[e] = (porEst[e] || 0) + 1; });
     const ORDEN = ["imprimir", "enviar", "yo", "hacer render", "corregir render", "en revision", "repetir"];
     const claves = Object.keys(porEst).sort((a, b) => { const ia = ORDEN.indexOf(norm(a)), ib = ORDEN.indexOf(norm(b)); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || porEst[b] - porEst[a]; });
-    const atras = vivos.map((p) => ({ p, d: diasPara(p, hoy) })).filter((x) => x.d !== null && x.d < 0).sort((a, b) => a.d - b.d);
+    const atras = vivos.filter((p) => esAtrasado(p, hoy)).map((p) => ({ p, d: diasPara(p, hoy) })).sort((a, b) => a.d - b.d);
     const prox = vivos.map((p) => ({ p, d: diasPara(p, hoy) })).filter((x) => x.d !== null && x.d >= 0 && x.d <= 7).sort((a, b) => a.d - b.d);
     const cobrar = vivos.reduce((s, p) => s + saldoFirme(p), 0);
     const sinCot = vivos.filter((p) => !precioDe(p) && ["hacer render", "corregir render", "en revision"].indexOf(estatusDe(p)) === -1).length;
@@ -690,7 +701,7 @@ Puedes encadenar: «¿cómo va Match?» → «¿y cuánto debe?» → «de esos,
     const todos = ((datos && datos.proyectos) || []).filter(esProyectoReal);
     const vivos = todos.filter(esVivo);
     const out = [];
-    const atr = vivos.map((p) => ({ p, d: diasPara(p, hoy) })).filter((x) => x.d !== null && x.d < 0).sort((a, b) => a.d - b.d);
+    const atr = vivos.filter((p) => esAtrasado(p, hoy)).map((p) => ({ p, d: diasPara(p, hoy) })).sort((a, b) => a.d - b.d);
     if (atr.length) out.push({ nivel: "alta", texto: `<b>${plural(atr.length, "pedido atrasado", "pedidos atrasados")}</b>: ${atr.slice(0, 3).map((x) => esc(x.p.cliente)).join(", ")}${atr.length > 3 ? "…" : ""}`, q: "proyectos atrasados" });
     const hoyM = vivos.filter((p) => { const d = diasPara(p, hoy); return d === 0 || d === 1; });
     if (hoyM.length) out.push({ nivel: "media", texto: `<b>${plural(hoyM.length, "entrega", "entregas")}</b> hoy o mañana: ${hoyM.slice(0, 3).map((p) => esc(p.cliente)).join(", ")}`, q: "entregas de hoy y mañana" });

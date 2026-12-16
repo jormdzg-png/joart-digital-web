@@ -417,7 +417,7 @@ html.embed .logo,html.embed .ttl,html.embed header>a.ibtn{display:none;} html.em
 
 <script>
 /* Carga los módulos con versión en la dirección (así el navegador no usa una copia vieja guardada). En archivo local no se agrega. */
-(function(){ var V = "20261215c", q = location.protocol === "file:" ? "" : "?v=" + V;
+(function(){ var V = "20261216a", q = location.protocol === "file:" ? "" : "?v=" + V;
   ["joart-core.js", "asistente-motor.js", "asistente-herramientas.js", "asistente-tareas.js"].forEach(function(n){ document.write('<scr' + 'ipt src="' + n + q + '"></scr' + 'ipt>'); });
 })();
 </script>
@@ -598,6 +598,7 @@ function pintarSemana(){
   h += `<div class="kpis" style="margin-bottom:14px">` + kpi("terra", "Pedidos", K_.semTotal, "con fecha en la semana" + (vistaSem === 0 ? " o atrasados" : "")) + kpi("", "Por producir", K_.semProducir, "Imprimir y Repetir") + kpi("", "Por enviar", K_.semEnviar, "listos para guía") + kpi("warn", "Por cobrar", fmt(K_.semCobrar), "de estos pedidos") + `</div>`;
   const cols = [];
   if(S.atrasados.length) cols.push(`<div class="col atr"><h4>Atrasados <span class="n">${S.atrasados.length}</span></h4><div class="pcs">${S.atrasados.map(cardProy).join("")}</div></div>`);
+  if(S.recientes && S.recientes.length) cols.push(`<div class="col"><h4>Semana pasada <span class="n">${S.recientes.length}</span></h4><div class="pcs">${S.recientes.map(cardProy).join("")}</div></div>`);
   const vacios = [];
   S.dias.forEach((d) => {
     if(!d.items.length && !d.esHoy){ vacios.push(d.nombre); return; }

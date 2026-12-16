@@ -27,7 +27,8 @@ espera("resumen", /Esta semana.*Wingman/);
 espera("todo lo pendiente", /en curso/);
 const ins = Motor.insights(datos, hoy).map((i) => i.texto.replace(/<[^>]+>/g, ""));
 console.log(ins);
-if (!ins.some((t) => /atrasado/.test(t)) || !ins.some((t) => /duplicado/.test(t)) || !ins.some((t) => /láminas/.test(t)) || !ins.some((t) => /sin anticipo/.test(t))) { fallos++; console.log("FALLA insights"); }
+const insTarde = Motor.insights(datos, new Date(2026, 10, 30, 10)).map((i) => i.texto.replace(/<[^>]+>/g, ""));
+if (!insTarde.some((t) => /atrasado/.test(t)) || !ins.some((t) => /duplicado/.test(t)) || !ins.some((t) => /láminas/.test(t)) || !ins.some((t) => /sin anticipo/.test(t))) { fallos++; console.log("FALLA insights"); }
 console.log(Motor.sugerir("avi", datos), Motor.sugerir("por c", datos));
 const al = Motor.responder("el tatuador", datos, { hoy, alias: { tatuador: "ink balm tattoo" } }).html;
 if (!/Ink Balm/.test(al)) { fallos++; console.log("FALLA alias"); }
