@@ -338,7 +338,8 @@ html.embed .logo,html.embed .ttl,html.embed header>a.ibtn{display:none;} html.em
             <div class="full"><label for="fRazon">Razón social</label><input id="fRazon" autocomplete="off"></div>
             <div class="full"><label for="fReg">Régimen fiscal</label><select id="fReg"></select></div>
             <div><label for="fMail">Correo</label><input id="fMail" type="email" autocomplete="off"></div>
-            <div><label for="fMonto">Monto con IVA</label><input id="fMonto" inputmode="decimal" autocomplete="off" placeholder="1,160.00"></div>
+            <div><label for="fMonto">Total del pedido con IVA</label><input id="fMonto" inputmode="decimal" autocomplete="off" placeholder="1,160.00"></div>
+            <div class="full"><label id="fParteL">Facturar</label><div class="seg" id="fParte" role="group" aria-labelledby="fParteL"><button type="button" data-fp="anticipo">Anticipo 50%</button><button type="button" data-fp="saldo">Saldo 50%</button><button type="button" data-fp="total">Total 100%</button></div></div>
             <div class="full"><label for="fPed">Pedido (opcional: llena concepto y monto)</label><select id="fPed"></select></div>
             <div class="full"><label for="fConc">Concepto (opcional)</label><input id="fConc" autocomplete="off"></div>
           </div>
@@ -417,7 +418,7 @@ html.embed .logo,html.embed .ttl,html.embed header>a.ibtn{display:none;} html.em
 
 <script>
 /* Carga los módulos con versión en la dirección (así el navegador no usa una copia vieja guardada). En archivo local no se agrega. */
-(function(){ var V = "20261216b", q = location.protocol === "file:" ? "" : "?v=" + V;
+(function(){ var V = "20261222", q = location.protocol === "file:" ? "" : "?v=" + V;
   ["joart-core.js", "asistente-motor.js", "asistente-herramientas.js", "asistente-tareas.js"].forEach(function(n){ document.write('<scr' + 'ipt src="' + n + q + '"></scr' + 'ipt>'); });
 })();
 </script>
@@ -1156,6 +1157,7 @@ function pintarHerr(){
 $("herTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-ht]"); if(b){ herTab = b.dataset.ht; pintarHerr(); } });
 
 /* ---- Factura ---- */
+let facParte = "anticipo";
 function llenarRegimenes(sel){
   const op = Hh.REGIMENES.map(([c, n]) => `<option value="${c}">${c} · ${esc(n)}</option>`).join("");
   $("fReg").innerHTML = `<option value="">— elige —</option>` + op;
@@ -1164,9 +1166,10 @@ function llenarRegimenes(sel){
 function pintarFactura(){
   const clave = $("fReg").value, reg = Hh.REGIMENES.find((r) => r[0] === clave);
   const c = { rfc: $("fRfc").value.trim().toUpperCase(), razonSocial: $("fRazon").value.trim(), cp: $("fCp").value.trim(), regimen: reg ? { clave: reg[0], nombre: reg[1] } : null };
-  const d = Hh.datosFactura(c, $("fMail").value, $("fMonto").value, $("fConc").value);
+  const d = Hh.datosFactura(c, $("fMail").value, $("fMonto").value, $("fConc").value, facParte);
+  document.querySelectorAll("#fParte button").forEach((b) => { const on = b.dataset.fp === facParte; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   pintarCopias($("fOut"), d.campos, d.texto, "Copiar todo");
-  if(d.iva) $("fOut").insertAdjacentHTML("beforeend", `<div class="mut">${Hh.dinero(d.iva.total)} ÷ 1.16 = ${Hh.dinero(d.iva.subtotal)} + IVA ${Hh.dinero(d.iva.iva)}</div>`);
+  if(d.iva) $("fOut").insertAdjacentHTML("beforeend", `<div class="mut">${facParte === "total" ? "" : `Total del pedido ${Hh.dinero(d.pago.total)} · Anticipo ${Hh.dinero(d.pago.anticipo)} · Saldo ${Hh.dinero(d.pago.saldo)}<br>`}${Hh.dinero(d.iva.total)} ÷ 1.16 = ${Hh.dinero(d.iva.subtotal)} + IVA ${Hh.dinero(d.iva.iva)}</div>`);
 }
 function aplicarCSF(texto){
   csf = Hh.parsearCSF(texto);
@@ -1216,6 +1219,7 @@ const drop = $("csfDrop");
 drop.addEventListener("drop", (e) => leerArchivoCSF(e.dataTransfer.files[0]));
 $("csfLeer").addEventListener("click", () => aplicarCSF($("csfTxt").value));
 ["fRfc", "fRazon", "fCp", "fReg", "fMail", "fMonto", "fConc"].forEach((id) => $(id).addEventListener("input", pintarFactura));
+$("fParte").addEventListener("click", (e) => { const b = e.target.closest("[data-fp]"); if(b){ facParte = b.dataset.fp; pintarFactura(); } });
 $("fPed").addEventListener("change", () => {
   const p = proyDe($("fPed")); if(!p) return;
   $("fConc").value = [limpioT(p.cantidad), limpioT(p.tipo)].filter(Boolean).join(" · ");

@@ -38,6 +38,12 @@ eq("iva suma", (() => { const x = H.desglosarIVA(3333.33); return Math.round((x.
 const f = H.datosFactura(H.parsearCSF(moral), "a@b.com", 1160, "10 Display box");
 eq("factura texto", f.texto.split("\n").slice(3), ["Régimen fiscal: 601 General de Ley Personas Morales", "Correo: a@b.com", "Concepto: 10 Display box", "Subtotal: 1000.00", "IVA 16%: 160.00", "Total: 1160.00"]);
 
+eq("partir impar", H.partirPago("3,801"), { total: 3801, anticipo: 1901, saldo: 1900 });
+eq("partir centavos", H.partirPago(1234.57), { total: 1234.57, anticipo: 617, saldo: 617.57 });
+eq("partir vacío", H.partirPago(""), null);
+eq("factura anticipo", H.datosFactura(null, "", 2320, "", "anticipo").iva, { total: 1160, subtotal: 1000, iva: 160, tasa: 0.16 });
+eq("factura saldo", H.datosFactura(null, "", 3801, "", "saldo").iva.total, 1900);
+
 // Paquete
 let pq = H.datosPaquete({ cliente: "Osyn", contacto: "Ana López 55 1234 5678", direccion: "Calle Roma 12, Col. Roma Norte\nCDMX 06700", paquetes: [{ alto: 30, ancho: 20, largo: 10 }, { alto: 15, ancho: 15, largo: 15 }], contenido: "7 pzs Display con separadores", folio: "JD-ABCDE" });
 eq("paquete tel", pq.campos.find((c) => c[0] === "Teléfono")[1], "5512345678");

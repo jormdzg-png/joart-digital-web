@@ -99,8 +99,18 @@
   const dinero = (n) => "$" + Number(n).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plan = (n) => Number(n).toFixed(2);
 
-  function datosFactura(csf, correo, monto, concepto) {
-    const iva = desglosarIVA(monto);
+  // Mismo reparto que el generador de cotizaciones (panel.html): anticipo = mitad redondeada al peso, saldo = el resto.
+  function partirPago(monto) {
+    const x = desglosarIVA(monto);
+    if (!x) return null;
+    const anticipo = Math.round(x.total * 0.5);
+    return { total: x.total, anticipo, saldo: r2(x.total - anticipo) };
+  }
+
+  // parte: "anticipo" | "saldo" | "total" (sin parte = total)
+  function datosFactura(csf, correo, monto, concepto, parte) {
+    const pago = partirPago(monto);
+    const iva = pago ? desglosarIVA(pago[parte || "total"]) : null;
     const reg = csf && csf.regimen;
     const campos = [
       ["RFC", csf && csf.rfc || ""],
@@ -112,7 +122,7 @@
     if (concepto && String(concepto).trim()) campos.push(["Concepto", String(concepto).trim()]);
     if (iva) { campos.push(["Subtotal", plan(iva.subtotal)], ["IVA 16%", plan(iva.iva)], ["Total", plan(iva.total)]); }
     const texto = campos.map(([k, v]) => k + ": " + v).join("\n");
-    return { campos, texto, iva };
+    return { campos, texto, iva, pago };
   }
 
   /* ---------------- Paquete ---------------- */
@@ -185,5 +195,5 @@
     return t;
   }
 
-  return { parsearCSF, desglosarIVA, datosFactura, datosPaquete, promptRender, itemsDeProyecto, telefonoDe, nombreDeContacto, cpDe, dinero, REGIMENES, norm };
+  return { parsearCSF, desglosarIVA, partirPago, datosFactura, datosPaquete, promptRender, itemsDeProyecto, telefonoDe, nombreDeContacto, cpDe, dinero, REGIMENES, norm };
 });
