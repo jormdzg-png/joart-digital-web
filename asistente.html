@@ -418,7 +418,7 @@ html.embed .logo,html.embed .ttl,html.embed header>a.ibtn{display:none;} html.em
 
 <script>
 /* Carga los módulos con versión en la dirección (así el navegador no usa una copia vieja guardada). En archivo local no se agrega. */
-(function(){ var V = "20261222", q = location.protocol === "file:" ? "" : "?v=" + V;
+(function(){ var V = "20261222b", q = location.protocol === "file:" ? "" : "?v=" + V;
   ["joart-core.js", "asistente-motor.js", "asistente-herramientas.js", "asistente-tareas.js"].forEach(function(n){ document.write('<scr' + 'ipt src="' + n + q + '"></scr' + 'ipt>'); });
 })();
 </script>
@@ -1169,7 +1169,7 @@ function pintarFactura(){
   const d = Hh.datosFactura(c, $("fMail").value, $("fMonto").value, $("fConc").value, facParte);
   document.querySelectorAll("#fParte button").forEach((b) => { const on = b.dataset.fp === facParte; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   pintarCopias($("fOut"), d.campos, d.texto, "Copiar todo");
-  if(d.iva) $("fOut").insertAdjacentHTML("beforeend", `<div class="mut">${facParte === "total" ? "" : `Total del pedido ${Hh.dinero(d.pago.total)} · Anticipo ${Hh.dinero(d.pago.anticipo)} · Saldo ${Hh.dinero(d.pago.saldo)}<br>`}${Hh.dinero(d.iva.total)} ÷ 1.16 = ${Hh.dinero(d.iva.subtotal)} + IVA ${Hh.dinero(d.iva.iva)}</div>`);
+  if(d.iva) $("fOut").insertAdjacentHTML("beforeend", `<div class="mut">${facParte === "total" ? "" : `Total del pedido ${Hh.dinero(d.pago.total)} · Anticipo ${Hh.dinero(d.pago.anticipo)} · Saldo ${Hh.dinero(d.pago.saldo)}<br>`}${Hh.dinero(d.iva.total)} ÷ 1.16 = $${d.iva.subtotal.toLocaleString("es-MX", { minimumFractionDigits: 5, maximumFractionDigits: 5 })} + IVA ${Hh.dinero(d.iva.iva)}</div>`);
 }
 function aplicarCSF(texto){
   csf = Hh.parsearCSF(texto);

@@ -88,12 +88,12 @@
   }
 
   /* ---------------- IVA ---------------- */
-  // El monto que escribe Jorge ya trae IVA: subtotal = monto / 1.16
+  // El monto que escribe Jorge ya trae IVA: subtotal = monto / 1.16, siempre con 5 decimales (así lo captura en la factura)
   function desglosarIVA(total, tasa) {
     const t = Number(String(total == null ? "" : total).replace(/[^\d.]/g, ""));
     const k = tasa == null ? 0.16 : tasa;
     if (!isFinite(t) || t <= 0) return null;
-    const subtotal = r2(t / (1 + k));
+    const subtotal = Math.round(t / (1 + k) * 1e5) / 1e5;
     return { total: r2(t), subtotal, iva: r2(t - subtotal), tasa: k };
   }
   const dinero = (n) => "$" + Number(n).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -120,7 +120,7 @@
       ["Correo", String(correo || "").trim()],
     ];
     if (concepto && String(concepto).trim()) campos.push(["Concepto", String(concepto).trim()]);
-    if (iva) { campos.push(["Subtotal", plan(iva.subtotal)], ["IVA 16%", plan(iva.iva)], ["Total", plan(iva.total)]); }
+    if (iva) { campos.push(["Subtotal", iva.subtotal.toFixed(5)], ["IVA 16%", plan(iva.iva)], ["Total", plan(iva.total)]); }
     const texto = campos.map(([k, v]) => k + ": " + v).join("\n");
     return { campos, texto, iva, pago };
   }

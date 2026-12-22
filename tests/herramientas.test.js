@@ -33,11 +33,12 @@ eq("vacío", H.parsearCSF("").faltan.length, 4);
 
 // IVA
 eq("iva 1160", H.desglosarIVA("1,160"), { total: 1160, subtotal: 1000, iva: 160, tasa: 0.16 });
-eq("iva 1540", H.desglosarIVA(1540).subtotal, 1327.59);
+eq("iva 1540", H.desglosarIVA(1540).subtotal, 1327.58621);
 eq("iva suma", (() => { const x = H.desglosarIVA(3333.33); return Math.round((x.subtotal + x.iva) * 100) / 100; })(), 3333.33);
 const f = H.datosFactura(H.parsearCSF(moral), "a@b.com", 1160, "10 Display box");
-eq("factura texto", f.texto.split("\n").slice(3), ["Régimen fiscal: 601 General de Ley Personas Morales", "Correo: a@b.com", "Concepto: 10 Display box", "Subtotal: 1000.00", "IVA 16%: 160.00", "Total: 1160.00"]);
+eq("factura texto", f.texto.split("\n").slice(3), ["Régimen fiscal: 601 General de Ley Personas Morales", "Correo: a@b.com", "Concepto: 10 Display box", "Subtotal: 1000.00000", "IVA 16%: 160.00", "Total: 1160.00"]);
 
+eq("iva 1901", H.desglosarIVA(1901), { total: 1901, subtotal: 1638.7931, iva: 262.21, tasa: 0.16 });
 eq("partir impar", H.partirPago("3,801"), { total: 3801, anticipo: 1901, saldo: 1900 });
 eq("partir centavos", H.partirPago(1234.57), { total: 1234.57, anticipo: 617, saldo: 617.57 });
 eq("partir vacío", H.partirPago(""), null);
